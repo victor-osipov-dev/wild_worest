@@ -184,14 +184,43 @@ function toast(msg) {
   mgr.toastT = 2;
 }
 let achT = 0, achKey = null;
+// Каждая ачивка выдаётся один раз за сессию: повторные попадания в себя
+// или повторное сжигание дома не показывают баннер снова.
+const unlockedAchievements = new Set();
+const ACHIEVEMENTS = [
+  { key: "Попал в себя!", desc: "Попасть собственной стрелой в себя." },
+  { key: "Сожги дом", desc: "Сжечь дом дотла." },
+  { key: "Убить летучую мышь", desc: "Сбить летучую мышь в шахте." },
+];
+function renderAchievements() {
+  const list = $("achList");
+  if (!list) return;
+  list.innerHTML = ACHIEVEMENTS.map((a) => {
+    const on = unlockedAchievements.has(a.key);
+    return `<div class="ach-row ${on ? "unlocked" : "locked"}">
+      <div class="ach-icon">${on ? "🏆" : "🔒"}</div>
+      <div class="ach-text">
+        <div class="ach-row-name">${t(a.key)}</div>
+        <div class="ach-row-desc">${t(a.desc)}</div>
+      </div>
+      <div class="ach-state">${on ? t("Получено") : t("Не получено")}</div>
+    </div>`;
+  }).join("");
+}
 function showAchievement(nameRu) {
+  if (unlockedAchievements.has(nameRu)) return;
+  unlockedAchievements.add(nameRu);
   achKey = nameRu;
   $("achName").textContent = t(nameRu);
   $("achievement").style.display = "block";
   clearTimeout(achT);
   achT = setTimeout(() => { $("achievement").style.display = "none"; }, 4200);
+  if ($("pauseAchievements")?.style.display !== "none") renderAchievements();
 }
-onLangChange(() => { if (achKey) $("achName").textContent = t(achKey); });
+onLangChange(() => {
+  if (achKey) $("achName").textContent = t(achKey);
+  if ($("pauseAchievements")?.style.display !== "none") renderAchievements();
+});
 
 // ---------- дешёвые проверки: не гонять луч/свет/частицы, пока они не нужны ----------
 function setLight(light, on) {
@@ -324,7 +353,10 @@ addEventListener("mouseup", (e) => {
   if (e.button !== 0 || !bow.drawing) return;
   bow.drawing = false;
   // Стреляем с любого момента натяжения: минимальной задержки нет.
-  if (!mgr.monitorActive) shootArrow(scene, camera, bow.timer);
+  // В тесной шахте стрелы летят заметно быстрее.
+  if (!mgr.monitorActive) {
+    shootArrow(scene, camera, bow.timer, mine && mine.active ? 1.8 : 1);
+  }
 });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Захват как в эталоне: один запрос из жеста, без лишних guards
@@ -559,7 +591,6 @@ function igniteHouse(pos) {
     bases, flames, flameMat, hidden: BURN_PARTS.map(() => false), pos, glassDone: false };
   $("houseTask").style.display = "block";
   $("houseTask").classList.remove("done", "pop");
-  $("houseTaskDone").style.display = "none";
   toast(t("Дом загорелся!"));
   burstAt(scene, pos, tex, 40);
 }
@@ -580,7 +611,6 @@ function resetHouseFire() {
   }
   $("houseTask").style.display = "none";
   $("houseTask").classList.remove("done", "pop");
-  $("houseTaskDone").style.display = "none";
 }
 
 function updateHouseFire(dt, now) {
@@ -626,8 +656,8 @@ function updateHouseFire(dt, now) {
     hf.done = true;
     hf.light.intensity = 0.5;
     $("houseTask").classList.add("done", "pop");
-    $("houseTaskDone").style.display = "block";
-    setTimeout(() => { if (houseFire === hf) $("houseTaskDone").style.display = "none"; }, 4500);
+    // Та же плашка ачивки, что и у остальных достижений.
+    showAchievement("Сожги дом");
     toast(t("Крыша сгорела!"));
   }
   if (hf.done) {
@@ -733,15 +763,23 @@ function setScreenStandby() {
 }
 
 // ---------- пауза / старт ----------
+function setAchievementsView(on) {
+  $("pauseMain").style.display = on ? "none" : "flex";
+  $("pauseAchievements").style.display = on ? "flex" : "none";
+  if (on) renderAchievements();
+}
 function togglePause(on) {
   paused = on;
   $("pause").style.display = on ? "flex" : "none";
   if (on) {
+    setAchievementsView(false);
     document.exitPointerLock?.();
   }
   else lockPointer();
   updateLockHint();
 }
+$("btnAchievements").onclick = () => setAchievementsView(true);
+$("btnAchBack").onclick = () => setAchievementsView(false);
 $("btnContinue").onclick = () => togglePause(false);
 $("btnRestart").onclick = () => {
   if (mine) mine.stop();
@@ -769,6 +807,7 @@ $("pause").style.display = "none";
 // отдельная сцена «Шахта», чтобы поездку можно было проверить вручную.
 const mine = createMine({
   scene, camera, player, toast,
+  onAchievement: (name) => showAchievement(name),
   onFinish: () => {
     // В тестовой сцене финальный экран сюжета не нужен — просто предлагаем повтор.
     if (testScenes) { toast(t("Шахта пройдена! R — повторить")); return; }
@@ -1213,5 +1252,6 @@ runLoading();
 // Доступ для автотестов Playwright — только с ?test=1, в обычной игре не создаётся.
 if (new URLSearchParams(location.search).has("test")) {
   window.__game = { scene, camera, player, hud, campfire, campfireInteract,
-    damagePlayer, damageAnimal, getHeight, terrain, animals, meats, arrows, mgr, testScenes, mine, BABYLON };
+    damagePlayer, damageAnimal, getHeight, terrain, animals, meats, arrows, mgr,
+    testScenes, mine, shootArrow, updateArrows, showAchievement, BABYLON };
 }

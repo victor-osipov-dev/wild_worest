@@ -84,20 +84,6 @@
       40% { transform: scale(1.22); box-shadow: 0 0 34px rgba(123,255,176,.9); }
       100% { transform: scale(1); }
     }
-    #houseTaskDone { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
-      display: none; z-index: 95; color: #7bffb0; white-space: nowrap; text-align: center;
-      padding: 20px 46px; border: 3px solid #7bffb0; border-radius: 14px;
-      background: rgba(4,24,12,.94); box-shadow: 0 0 70px rgba(123,255,176,.75);
-      text-shadow: 0 0 26px rgba(123,255,176,.95), 0 0 5px #000;
-      animation: taskDonePop .6s ease-out; }
-    #houseTaskDone .htd-prefix { font: bold 20px sans-serif; letter-spacing: 6px;
-      color: #a8ffd0; margin-bottom: 8px; }
-    #houseTaskDone .htd-name { font: bold clamp(26px, 5.5vw, 52px) sans-serif; letter-spacing: 3px; }
-    @keyframes taskDonePop {
-      0% { transform: translate(-50%,-50%) scale(.45); opacity: 0; }
-      45% { transform: translate(-50%,-50%) scale(1.18); opacity: 1; }
-      100% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
-    }
     #achievement { left: 50%; top: 26px; transform: translateX(-50%); display: none; z-index: 96;
       background: rgba(10,18,12,.96); border: 2px solid #ffd54a; border-radius: 12px;
       padding: 10px 26px; color: #fff; text-align: center;
@@ -125,6 +111,24 @@
     }
     #pause { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.6); display: none; z-index: 30; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
     #pause button { pointer-events: auto; font-size: 20px; padding: 10px 28px; cursor: pointer; }
+    #pauseMain, #pauseAchievements { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    #pauseAchievements { display: none; width: min(560px, calc(100vw - 32px)); }
+    .pause-title { color: #fff; font-size: 34px; }
+    #achList { width: 100%; max-height: min(54vh, 430px); overflow: auto; display: flex;
+      flex-direction: column; gap: 8px; padding: 2px; }
+    #achList .ach-row { display: flex; align-items: center; gap: 12px; text-align: left;
+      width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05);
+      color: #b9c4bd; }
+    #achList .ach-row.unlocked { border-color: rgba(255,213,74,.6);
+      background: rgba(64,50,8,.38); color: #fff; box-shadow: 0 0 14px rgba(255,213,74,.18); }
+    #achList .ach-icon { font-size: 20px; width: 26px; text-align: center; flex: 0 0 auto; }
+    #achList .ach-text { min-width: 0; }
+    #achList .ach-row-name { font-weight: bold; font-size: 16px; }
+    #achList .ach-row-desc { font-size: 12px; opacity: .72; margin-top: 2px; }
+    #achList .ach-state { margin-left: auto; font-size: 11px; letter-spacing: 1px;
+      opacity: .75; white-space: nowrap; }
+    #achList .ach-row.unlocked .ach-state { color: #ffd54a; opacity: 1; }
     #start { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.75); z-index: 40; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: #fff; }
     #start button { font-size: 22px; padding: 12px 34px; cursor: pointer; }
     /* Экран загрузки: непрозрачный, чтобы не было видно, как подгружается мир */
@@ -145,10 +149,11 @@
       box-shadow: 0 0 12px rgba(143,214,148,.6); transition: width .35s ease; }
     #loadText { font-size: 14px; color: #c7d8c8; }
     #loadPct { font-size: 13px; color: #8fd694; font-variant-numeric: tabular-nums; }
-    #langBtn { position: fixed; right: 12px; bottom: 12px; z-index: 45; pointer-events: auto;
-      color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.35);
-      border-radius: 18px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
-    #langBtn:hover { background: rgba(0,0,0,.8); }
+    /* Переключатель языка — в меню паузы, отдельной строкой под кнопками. */
+    #pause #langBtn { margin-top: 14px; font-size: 15px; padding: 7px 22px;
+      color: #d8e6da; background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.3); border-radius: 18px; }
+    #pause #langBtn:hover { background: rgba(255,255,255,.14); color: #fff; }
   </style>
 </head>
 <body>
@@ -205,9 +210,18 @@
   <div id="errbox"></div>
   <div id="debug"></div>
   <div id="pause">
-    <div style="color:#fff;font-size:34px" data-i18n="ПАУЗА">ПАУЗА</div>
-    <button id="btnContinue" data-i18n="Продолжить">Продолжить</button>
-    <button id="btnRestart" data-i18n="Заново (дом)">Заново (дом)</button>
+    <div id="pauseMain">
+      <div class="pause-title" data-i18n="ПАУЗА">ПАУЗА</div>
+      <button id="btnContinue" data-i18n="Продолжить">Продолжить</button>
+      <button id="btnRestart" data-i18n="Заново (дом)">Заново (дом)</button>
+      <button id="btnAchievements" type="button" data-i18n="Достижения">Достижения</button>
+      <button id="langBtn" type="button" title="Сменить язык">🌐 <span data-lang-label>English</span></button>
+    </div>
+    <div id="pauseAchievements">
+      <div class="pause-title" data-i18n="ДОСТИЖЕНИЯ">ДОСТИЖЕНИЯ</div>
+      <div id="achList"></div>
+      <button id="btnAchBack" type="button" data-i18n="Назад">Назад</button>
+    </div>
   </div>
   <div id="start">
     <div style="font-size:28px;text-align:center;padding:0 16px">Adventures with a Bow</div>
@@ -219,11 +233,6 @@
     <div class="ach-title">🏆 <span data-i18n="АЧИВКА РАЗБЛОКИРОВАНА">АЧИВКА РАЗБЛОКИРОВАНА</span></div>
     <div class="ach-name" id="achName"></div>
   </div>
-  <div id="houseTaskDone" class="panel">
-    <div class="htd-prefix" data-i18n="ВЫПОЛНЕНО">ВЫПОЛНЕНО</div>
-    <div class="htd-name" data-i18n="Сожги дом">Сожги дом</div>
-  </div>
-  <button id="langBtn" type="button" title="Сменить язык">🌐 <span data-lang-label>English</span></button>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

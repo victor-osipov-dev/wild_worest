@@ -28,6 +28,14 @@ const EN = {
   "ПАУЗА": "PAUSED",
   "Продолжить": "Resume",
   "Заново (дом)": "Restart (home)",
+  "Достижения": "Achievements",
+  "ДОСТИЖЕНИЯ": "ACHIEVEMENTS",
+  "Назад": "Back",
+  "Получено": "Unlocked",
+  "Не получено": "Locked",
+  "Попасть собственной стрелой в себя.": "Hit yourself with your own arrow.",
+  "Сжечь дом дотла.": "Burn the house to the ground.",
+  "Сбить летучую мышь в шахте.": "Shoot down a bat in the mine.",
   "WASD — движение, Space — прыжок, ЛКМ (удерживать) — натянуть лук, E — дверь / камеры / монитор":
     "WASD — move, Space — jump, LMB (hold) — draw the bow, E — door / cameras / monitor",
   "Играть": "Play",
@@ -67,6 +75,7 @@ const EN = {
   "ВЫПОЛНЕНО": "COMPLETED",
   "АЧИВКА РАЗБЛОКИРОВАНА": "ACHIEVEMENT UNLOCKED",
   "Попал в себя!": "You hit yourself!",
+  "Убить летучую мышь": "Kill a bat",
   "Камера взорвалась!": "Camera exploded!",
   "Камера вышла из строя!": "Camera destroyed!",
   "Здоровье и так полное": "Health is already full",
@@ -105,9 +114,30 @@ const EN = {
   "Порох рванул — ворота сорвало с рамы":
     "The powder blew — the gate was blown off its frame",
   "Секреты: {n} / {m}": "Secrets: {n} / {m}",
-  "Пасхалка: золотая шестерёнка!": "Easter egg: a golden gear!",
   "Пасхалка: канарейка на свободе!": "Easter egg: the canary is free!",
   "Пасхалка: шахтёрская каска": "Easter egg: a miner's helmet",
+  "Вагонетка покатилась! Впереди ворота и завалы":
+    "The minecart is rolling! Gates and rockfalls ahead",
+  "Чека лебёдки держит створку — прострелите красный клин":
+    "A winch pin holds the gate — shoot the red cotter pin",
+  "Прострелите красный заряд в камнях": "shoot the red charge in the rocks",
+  "Завал! {hint}": "Rockfall! {hint}",
+  "Впереди завал — {hint}": "Rockfall ahead — {hint}",
+  "Завал · {d} м": "Rockfall · {d} m",
+  "До обвала {d} м": "{d} m to the collapse",
+  "Впереди обвал — держитесь!": "Collapse ahead — hold on!",
+  "Обвал!": "Collapse!",
+  "Обвал! Вагонетка срывается в провал": "Collapse! The cart plunges into the pit",
+  "Заряд сработал — завал разнесло": "The charge went off — the rockfall is cleared",
+  // Таблички в шахте.
+  "ШАХТА №7": "SHAFT No. 7",
+  "ОПАСНО": "DANGER",
+  "НЕ ОСТАНАВЛИВАЙСЯ": "DO NOT STOP",
+  "ЗДЕСЬ БЫЛ КОТ": "A CAT WAS HERE",
+  "ЧЕКА ЛЕБЁДКИ": "WINCH PIN",
+  "ЗАМОК НА ЦЕПИ": "CHAIN LOCK",
+  "БОЧКА ПОРОХА": "POWDER KEG",
+  "ЗАРЯД": "CHARGE",
 
   // --- сюжет: цели ---
   "НОВАЯ ЦЕЛЬ · {n}/{m}": "NEW OBJECTIVE · {n}/{m}",
@@ -236,34 +266,39 @@ const EN = {
   "Внутренняя мебель, монитор и камеры, охота, шахта.":
     "Interior furniture, monitor and cameras, hunting, mine.",
   "Шахта · вагонетка": "Mine · minecart",
-  "Проверить поездку в вагонетке, механизмы ворот, динамику тоннеля и пасхалки.":
-    "Check the minecart ride, the gate mechanisms, tunnel dynamics and easter eggs.",
-  "вагонетка едет сама, тормозит перед закрытыми воротами":
-    "the cart drives itself and brakes before closed gates",
+  "Проверить поездку в вагонетке по извилистому тоннелю: ворота с механизмами, завалы с зарядом, повороты, мышей, пасхалки и финальный обвал.":
+    "Check the minecart ride along a winding tunnel: gate mechanisms, rockfalls cleared with a charge, turns, bats, easter eggs and the final collapse.",
+  "вагонетка едет сама, тормозит перед воротами и завалами":
+    "the cart drives itself and brakes before gates and rockfalls",
+  "тоннель с тремя поворотами": "a tunnel with three turns",
   "три механизма: чека лебёдки, замок на цепи, бочка пороха":
     "three mechanisms: winch pin, chain lock, powder keg",
-  "противовес падает и тянет трос, створка уезжает вверх":
-    "the counterweight falls and pulls the rope, the gate slides up",
-  "пыль, падающие камни, тряска на битых путях, летучие мыши":
-    "dust, falling rocks, shaking on broken track, bats",
-  "три пасхалки: шестерёнка, канарейка, скелет шахтёра":
-    "three easter eggs: a gear, a canary, a miner skeleton",
-  "Вы уже в вагонетке в начале тоннеля. HP 100. Впереди трое ворот.":
-    "You are already in the cart at the start of the tunnel. HP 100. Three gates ahead.",
+  "два завала: попадание в красный заряд разносит камни":
+    "two rockfalls: hitting the red charge scatters the rocks",
+  "пыль, падающие камни, тряска на битых путях, сбиваемые стрелой мыши":
+    "dust, falling rocks, shaking on broken track, bats you can shoot down",
+  "финал: обвал, вагонетка срывается в провал":
+    "finale: a collapse, the cart plunges into the pit",
+  "две пасхалки: канарейка и скелет шахтёра":
+    "two easter eggs: a canary and a miner skeleton",
+  "Вы уже в вагонетке в начале тоннеля. HP 100. Впереди трое ворот, два завала и обвал в конце.":
+    "You are already in the cart at the start of the tunnel. HP 100. Three gates, two rockfalls and a collapse at the end lie ahead.",
   "Кликните по экрану — захват мыши.": "Click the screen to capture the mouse.",
   "Подъезжая к воротам, найдите красный механизм с пульсирующим кольцом и табличкой.":
     "As you approach a gate, find the red mechanism with a pulsing ring and a sign.",
   "Выстрелите в него и проследите: противовес падает, трос тянется за ним, створка поднимается.":
     "Shoot it and watch: the counterweight falls, the rope follows it, the gate rises.",
-  "На среднем участке проверьте тряску и искры на битых путях, летучих мышей.":
-    "In the middle section check the shaking and sparks on the broken track, and the bats.",
-  "Простерелите пасхалки: шестерёнку на стене, клетку с канарейкой, каску скелета.":
-    "Shoot the easter eggs: the gear on the wall, the canary cage, the skeleton's helmet.",
-  "Доедьте до зелёной арки — HUD покажет, что шахта пройдена.":
-    "Ride to the green arch — the HUD will show that the mine is cleared.",
+  "У завала найдите красный заряд в камнях и прострелите его — путь освободится.":
+    "At a rockfall, find the red charge in the rocks and shoot it — the way opens.",
+  "На среднем участке проверьте тряску и искры на битых путях; собейте мышь стрелой — она упадёт на пол.":
+    "In the middle section check the shaking and sparks on the broken track; shoot a bat down — it falls to the floor.",
+  "Прострелите пасхалки: клетку с канарейкой и каску скелета.":
+    "Shoot the easter eggs: the canary cage and the skeleton's helmet.",
+  "Доедьте до конца: начнётся обвал, и вагонетка упадёт в провал.":
+    "Ride to the end: the collapse starts and the cart falls into the pit.",
   "Нажмите R для повтора.": "Press R to replay.",
-  "Вагонетка останавливается перед закрытыми воротами. После попадания в механизм трос остаётся соединённым с падающим противовесом, створка уходит вверх, движение продолжается. Счётчик «Секреты» растёт до 3 / 3, у каждой пасхалки свой эффект.":
-    "The cart stops before closed gates. After the mechanism is hit the rope stays connected to the falling counterweight, the gate slides up and the ride continues. The «Secrets» counter grows to 3 / 3, and each easter egg has its own effect.",
+  "Вагонетка останавливается перед закрытыми воротами и завалами. После попадания в механизм трос остаётся соединённым с падающим противовесом, створка уходит вверх, движение продолжается. Заряд разносит камни. Ближе к концу пол обрывается: камни падают, вагонетка срывается в провал, экран затемняется и шахта считается пройденной. Счётчик «Секреты» растёт до 2 / 2, у каждой пасхалки свой эффект. Сбитая стрелой мышь падает на пол и выдаёт ачивку.":
+    "The cart stops before closed gates and rockfalls. After the mechanism is hit the rope stays connected to the falling counterweight, the gate slides up and the ride continues. The charge scatters the rocks. Near the end the floor gives way: rocks fall, the cart plunges into the pit, the screen fades and the mine counts as cleared. The «Secrets» counter grows to 2 / 2, and each easter egg has its own effect. A bat shot down falls to the floor and grants an achievement.",
   "Сюжетная решётка над ямой и переход из леса в шахту (проверяются в обычной игре), звери, дом, камеры.":
     "The story grate over the pit and the transition from the forest into the mine (tested in the normal game), animals, house, cameras.",
   "Шахта пройдена! R — повторить": "Mine cleared! Press R to replay",

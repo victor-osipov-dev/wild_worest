@@ -384,9 +384,15 @@ export function sparksAt(scene, pos, count = 14) {
 
 // ---------- Стрелы: урон 1, подбор после остановки, прилипание к мобам ----------
 export const arrows = [];
-export function shootArrow(scene, camera, power) {
+// Объекты шахты, которые исчезают/разлетаются после попадания. Стрела,
+// которую «отпустили» из такого объекта, не должна снова за них цепляться.
+const MINE_TRANSIENT_KINDS = new Set([
+  "mineBat", "mineTarget", "mineCharge", "mineEgg", "mineGate", "mineDebris",
+]);
+export function shootArrow(scene, camera, power, speedMul = 1) {
   const t = Math.min(1, power / 1.2);
-  const speed = 6 + (25 - 6) * t * t;
+  // speedMul > 1 — ускоренные стрелы в тесной шахте.
+  const speed = (6 + (25 - 6) * t * t) * speedMul;
   const grav = 1.2 * (1 - t);
   // Та же геометрия и материалы, что у стрелы на луке: тонкое древко и металлический
   // наконечник. Заметность дают только перья, а не утолщённый ствол.
@@ -403,7 +409,7 @@ export function shootArrow(scene, camera, power) {
   mesh.metadata = { kind: "arrow" };
   arrows.push({ mesh, vel: dir.scale(speed), grav, stuck: null, stuckOffset: null,
     stopped: false, age: 0, burning: false, burnT: 0, fire: null,
-    ignoreFire: false });
+    ignoreFire: false, ignoreMine: false, hitMeta: null });
 }
 
 // Стрела отлипает от носителя (смерть зверя, разбитое стекло) и падает.
@@ -411,6 +417,7 @@ function dropArrow(a, vel) {
   a.stuck = null;
   a.grav = 1.0;
   a.stopped = false;
+  a.hitMeta = null;
   a.vel.copyFrom(vel ||
     new BABYLON.Vector3((Math.random() - 0.5) * 1.2, 0.8 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2));
 }
@@ -493,7 +500,8 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
       && m.name !== "arrow" && m.name !== "arrowHead" && m.name !== "fletch"
       && m.name !== "shard"
       && m.metadata?.kind !== "player" && m.metadata?.kind !== "bow"
-      && !(a.ignoreFire && m.metadata?.kind === "campfire"));
+      && !(a.ignoreFire && m.metadata?.kind === "campfire")
+      && !(a.ignoreMine && MINE_TRANSIENT_KINDS.has(m.metadata?.kind)));
 
     // Стоп ровно в точке контакта. Раньше стрела сначала делала ПОЛНЫЙ шаг
     // (до 1.25м на полной натяжке), а потом только проверяла попадание —
@@ -534,6 +542,9 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
     } else if (hit?.pickedMesh && hit.distance <= stepLen + 0.001) {
       const m = hit.pickedMesh;
       const kind = m.metadata?.kind;
+      // Запоминаем, во что именно воткнулась стрела: мини-игра шахты
+      // проверяет цели по метаданным, а не по расстоянию до них.
+      a.hitMeta = m.metadata || null;
       if (kind === "glass") {
         breakGlass(scene, glass);
         // Разбитое стекло больше не держит стрелу — она падает на землю.
