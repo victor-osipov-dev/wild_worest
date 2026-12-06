@@ -9,10 +9,12 @@ import { createPlayer, updatePlayer, damagePlayer, createBow, updateBow, shootAr
   updateArrows, arrows, spawnMeat, updateMeats, spawnAnimal, updateAnimals, animals,
   pickKind, createCamManager, registerCamera, removeCamera, meats, damageAnimal,
   updateResins, resins, getFireTexture, burstAt, sparksAt } from "./entities.js";
-import { getHeight } from "./noise.js";
+import { getHeight, HOUSE_POS } from "./noise.js";
 import { createTestScenes } from "./testScenes.js";
 import { createStory } from "./story.js";
+import { createLocations } from "./locations.js";
 import { createMine } from "./mine.js";
+import { createUnderground } from "./underground.js";
 import { t, getLang, setLang, initI18n, onLangChange } from "./i18n.js";
 
 // Язык определяется на старте (SDK Яндекс Игр / браузер), пока видна заставка.
@@ -160,6 +162,9 @@ const input = { f: false, b: false, l: false, r: false, jump: false };
 const keys = {};
 let paused = false, started = false;
 let wildT = 5, forestT = 2, fadeT = -1, falling = false;
+// После подземного акта игрок снова на поверхности: сюжетная кислота больше
+// не тикает, но лес снова играбелен (локации, звери, камеры).
+let postMine = false;
 
 const $ = (id) => document.getElementById(id);
 let debugOn = false, debugT = 0;
@@ -191,6 +196,47 @@ const ACHIEVEMENTS = [
   { key: "Попал в себя!", desc: "Попасть собственной стрелой в себя." },
   { key: "Сожги дом", desc: "Сжечь дом дотла." },
   { key: "Убить летучую мышь", desc: "Сбить летучую мышь в шахте." },
+  { key: "Лесной корабль", desc: "Найти корабль, застрявший в лесу." },
+  { key: "Найти колодец", desc: "Найти колодец желаний." },
+  { key: "Колодец желаний", desc: "Бросить три куска мяса в колодец." },
+  { key: "Жадность", desc: "Бросить пятый кусок мяса в колодец." },
+  { key: "Капитан", desc: "Открыть сундук лесного корабля." },
+  { key: "Первая поставка", desc: "Собрать упавший сигнальный груз." },
+  { key: "Лесная сцена", desc: "Найти сцену с усилителем в лесу." },
+  { key: "Хедлайнер", desc: "Досмотреть концерт до конца." },
+  { key: "Тишина", desc: "Выдернуть шнур до прихода волков." },
+  { key: "Старое дупло", desc: "Найти мёртвое дерево с дятлом и гнездом." },
+  { key: "Дятел-разведчик", desc: "Сбить дятла и забрать безопасное мясо." },
+  { key: "Разоритель гнёзд", desc: "Разорить гнездо и пережить стаю." },
+  { key: "Наблюдательный пункт", desc: "Найти вышку с биноклем в лесу." },
+  { key: "Реликвия", desc: "Посмотреть в бинокль и увидеть тайники." },
+  { key: "Паранойя", desc: "Включить реликвию трижды." },
+  { key: "Пороховая мельница", desc: "Найти руину с бочками пороха." },
+  { key: "Пороховой склад", desc: "Взорвать все три бочки." },
+  { key: "Подрывник-самоучка", desc: "Попасть под собственный взрыв." },
+  { key: "Лесная биржа", desc: "Найти биржевой пень в лесу." },
+  { key: "Бык", desc: "Сорвать тройную прибыль на бирже." },
+  { key: "Лесной магнат", desc: "Три прибыльных сделки подряд." },
+  { key: "Разорение", desc: "Три убытка подряд и волки-кредиторы." },
+  { key: "Пушбольное поле", desc: "Найти поляну с гигантским мячом." },
+  { key: "Пушболист", desc: "Забить гол в далёкие ворота." },
+  { key: "Автогол", desc: "Забить мяч в свои ворота." },
+  { key: "Хет-трик", desc: "Забить три гола на пушбольном поле." },
+  { key: "Аварийный сигнал", desc: "Разбить сигнальную лампу на вышке." },
+  { key: "Под обвалом", desc: "Оказаться в галерее после обвала в шахте." },
+  { key: "По-пластунски", desc: "Выбраться через узкий лаз и сохранить лампу." },
+  { key: "С головой", desc: "Нырнуть в затопленный колодец." },
+  { key: "Не оглядывайся", desc: "Попробовать вернуться к завалу." },
+  { key: "Под лесом", desc: "Дойти до кристального зала." },
+  { key: "Кристальный зал", desc: "Спуститься в зал с поднимающейся водой." },
+  { key: "Сухой проход", desc: "Заложить порох в сток и убрать воду." },
+  { key: "Вскрытая жила", desc: "Взорвать трещину в двери." },
+  { key: "По колено", desc: "Попасть под ледяную воду." },
+  { key: "Выход к реке", desc: "Дойти до подземной реки." },
+  { key: "Светлячковый рейс", desc: "Пройти реку с зажжённой лампой." },
+  { key: "Слепой поворот", desc: "Пройти реку в полной темноте." },
+  { key: "Ни царапины", desc: "Пройти светлый маршрут без единого удара." },
+  { key: "На поверхности", desc: "Выбраться из-под земли к сухому руслу." },
 ];
 function renderAchievements() {
   const list = $("achList");
@@ -330,6 +376,8 @@ canvas.addEventListener("pointerdown", (e) => {
   // Захват — здесь (клик по канвасу) или по подсказке ниже; один запрос на клик
   if (document.pointerLockElement !== canvas) { lockPointer(); return; }
   if (mgr.monitorActive) return;
+  // Под землёй лук не нужен: клик не должен тратиться на стрелы.
+  if (underground && underground.active) return;
   // костёр (ЛКМ 4.5м): жарка/еда — в приоритете над луком
   if (scene.pickWithRay(camera.getForwardRay(4.5), (m) => m.metadata?.kind === "campfire")?.pickedMesh) {
     campfireInteract(campfire, player, hud, toast);
@@ -424,9 +472,13 @@ function rayFromCam(dist, pred) {
 }
 function onInteract() {
   if (mgr.monitorActive) return;
+  // Подземный акт: у него свои точки выбора и свои последствия.
+  if (underground && underground.active) { underground.interact(); return; }
   // Сюжет: стрела со смолой у остатков камеры / расплавить решётку.
   if (story && story.tryPoke()) return;
   if (story && story.tryMelt()) return;
+  // Необязательные локации: колодец и сундук корабля. Они не мешают цели.
+  if (locations && locations.interact()) return;
   // Как в Godot (_input менеджера раньше _unhandled_input игрока): монитор в приоритете.
   // 1) монитор (5м, LOOK_RANGE) — только если есть камеры
   for (let i = mgr.list.length - 1; i >= 0; i--)
@@ -811,7 +863,44 @@ const mine = createMine({
   onFinish: () => {
     // В тестовой сцене финальный экран сюжета не нужен — просто предлагаем повтор.
     if (testScenes) { toast(t("Шахта пройдена! R — повторить")); return; }
-    if (story) story.finishMine();
+    // Обвал — не конец, а вход в подземный акт. Экран «шахта пройдена»
+    // больше не показываем: игрок продолжает путь в галерее.
+    if (story) story.enterUnderground();
+    underground.start();
+  },
+});
+
+// Подземный акт: создаётся сразу, но включается только после обвала.
+const underground = createUnderground({
+  scene, player, camera, input, hud, toast,
+  onAchievement: (name) => showAchievement(name),
+  onEmerge: () => {
+    // Река выводит к сухому руслу у лесного корабля. Сюжетная кислота уже
+    // остановлена, поэтому поверхность снова безопасна и играбельна.
+    postMine = true;
+    const spot = (locations && locations.shipSpot) || { x: 15, z: 17 };
+    const x = spot.x + 2.4, z = spot.z + 2.4;
+    const y = getHeight(x, z) + 0.6;
+    player.mesh.position.set(x, y, z);
+    player.st.spawn.copyFrom(player.mesh.position);
+    player.st.vel.set(0, 0, 0);
+    player.st.grounded = true;
+    player.st.camY = y + 0.45;
+    player.st.yaw = Math.atan2(HOUSE_POS.x - x, HOUSE_POS.z - z);
+    player.st.pitch = 0;
+    player.st.hp = Math.max(player.st.hp, 60);
+    camera.position.set(x, y + 0.45, z);
+    camera.rotation.set(0, player.st.yaw, 0);
+    const sun = scene.getLightByName("sun");
+    const hemi = scene.getLightByName("hemi");
+    if (sun) sun.intensity = 1.2;
+    if (hemi) hemi.intensity = 0.55;
+    scene.fogDensity = 0.008;
+    hud();
+    showAchievement("На поверхности");
+    if (toast) toast(t("Сухое русло. Дом далеко"));
+    const hintEl = document.getElementById("hint");
+    if (hintEl) hintEl.textContent = t("Вернуться к дому");
   },
 });
 
@@ -843,6 +932,11 @@ const testScenes = new URLSearchParams(location.search).has("scene")
 // ---------- сюжет «Последний день в лесу» ----------
 // В тестовых сценах сюжет не включается — там изолированные механики.
 const story = testScenes ? null : createStory({ scene, camera, player, mgr, hud, toast, buildCamera, terrain, screen });
+// Необязательные локации — только в обычной игре: тестовые сцены изолированы.
+const locations = testScenes ? null : createLocations({
+  scene, player, terrain, toast, hud,
+  onAchievement: (name) => showAchievement(name),
+});
 const initialLoads = []; // .glb стартовых зверей — ждём их до снятия экрана загрузки
 if (story) {
   // Здоровье не полное: мясо и костёр становятся необходимыми, а не декором.
@@ -943,6 +1037,7 @@ engine.runRenderLoop(() => {
   // перебирались ~150 чанков и заново строился Set/конус даже когда всё стоит.
   const pp = player.mesh.position;
   let inMine = !!(mine && mine.active);
+  const under = !!(underground && underground.active);
   const q = (v, s) => Math.round(v / s);
   const feedSig = feedDir
     ? `f${q(feedCam.position.x, 1)},${q(feedCam.position.z, 1)},${q(feedDir.x, 0.02)},${q(feedDir.z, 0.02)}`
@@ -950,7 +1045,7 @@ engine.runRenderLoop(() => {
   const terrainSig = `p${Math.floor(pp.x / CHUNK_WORLD)},${Math.floor(pp.z / CHUNK_WORLD)}`
     + `|${q(pp.x, 4)},${q(pp.z, 4)}|${q(player.st.yaw, 0.05)},${q(player.st.pitch, 0.05)}`
     + `|${feedSig}|${mgr.monitorActive ? 2 : 4}`;
-  if (!inMine && terrainSig !== terrainKey) {
+  if (!inMine && !under && terrainSig !== terrainKey) {
     terrainKey = terrainSig;
     updateTerrain(terrain, pp.x, pp.z,
       feedDir ? feedCam.position.x : null, feedDir ? feedCam.position.z : null,
@@ -973,8 +1068,9 @@ engine.runRenderLoop(() => {
   player.st.pitBlocked = !!(story && story.grateIntact);
   // После финиша шахты камеру/игрока больше не двигаем: иначе персонаж
   // проваливается в пустоту, пока показывается финальный экран.
-  if (!inMine && !mine.finished) updatePlayer(scene, player, camera, input, dt, mgr.monitorActive);
-  pushOutOfTrees(terrain, player.mesh.position);
+  if (under) underground.update(dt);
+  else if (!inMine && (!mine.finished || postMine)) updatePlayer(scene, player, camera, input, dt, mgr.monitorActive);
+  if (!under) pushOutOfTrees(terrain, player.mesh.position);
   updateDoor(door, player.mesh.position, dt);
   // _update_looking каждый кадр (луч 5м до монитора) + хинты как в _update_hud
   // Сначала дешёвая дистанция — луч пускаем только когда цель реально рядом.
@@ -1021,9 +1117,12 @@ engine.runRenderLoop(() => {
     camAimDisc.scaling.set(pulse, 1, pulse);
     camAimDisc.setEnabled(true);
   } else camAimDisc.setEnabled(false);
+  const locHint = locations ? locations.hint() : "";
   if (mgr.monitorActive) $("hint").textContent = "";
+  else if (under) $("hint").textContent = t(underground.hint());
   else if (story && story.pokeHint()) $("hint").textContent = t("E — поковырять слизь стрелой");
   else if (story && story.grateHint()) $("hint").textContent = t("E — расплавить решётку смолой");
+  else if (locHint) $("hint").textContent = t(locHint);
   else if (lookingAtMonitor && mgr.list.length) $("hint").textContent = t("E — посмотреть камеры");
   else if (lookingAtCampfire) {
     $("hint").textContent = campfire.phase === "cooking"
@@ -1035,6 +1134,7 @@ engine.runRenderLoop(() => {
   else if (canHangCamera) $("hint").textContent = t("E — повесить камеру на ствол");
   else if (treeHit?.pickedMesh && mgr.list.length >= 5) $("hint").textContent = t("Камеры: 5 / 5");
   else if (door.near) $("hint").textContent = t("E — открыть/закрыть дверь");
+  else if (postMine) $("hint").textContent = t("Вернуться к дому");
   else $("hint").textContent = "";
 
   // Дальние источники света и частицы выключаем: свет участвует в шейдерах
@@ -1063,6 +1163,9 @@ engine.runRenderLoop(() => {
   updateResins(scene, dt, player, toast);
   updateAnimals(scene, dt, player, hud);
   if (story) story.update(dt);
+  if (locations) locations.update(dt,
+    inMine || under || !!(story && (story.state.inMine || story.state.melting
+      || (story.state.completed && !postMine))));
   updateCameraDamage(dt);
   updateCampfire(campfire, raw);
   updateHouseFire(dt, now / 1000);
@@ -1138,7 +1241,11 @@ engine.runRenderLoop(() => {
       c.__wasMarked = false;
     }
   }
-  const navTarget = storyTarget || (markedCam ? markedCam.position : null);
+  const postTarget = postMine
+    ? new BABYLON.Vector3(HOUSE_POS.x, getHeight(HOUSE_POS.x, HOUSE_POS.z) + 0.5, HOUSE_POS.z)
+    : null;
+  const navTarget = (under ? underground.navTarget() : null)
+    || postTarget || storyTarget || (markedCam ? markedCam.position : null);
   const W = engine.getRenderWidth(), H = engine.getRenderHeight();
   const camFwd = camera.getDirection(new BABYLON.Vector3(0, 0, 1));
   if (navTarget && !mgr.monitorActive && !inMine) {
@@ -1179,7 +1286,7 @@ engine.runRenderLoop(() => {
   // не путать её с жёлтым ромбом сюжетной цели. В режиме монитора камеру
   // не видно (мы смотрим её глазами), поэтому метку там не рисуем.
   const camMark = $("camMark");
-  if (markedCam && !markedCam.isDisposed() && !mgr.monitorActive && !inMine) {
+  if (markedCam && !markedCam.isDisposed() && !mgr.monitorActive && !inMine && !under) {
     camMarkPos.copyFrom(markedCam.position);
     camMarkPos.y += 0.7;
     const inFront = BABYLON.Vector3.Dot(camMarkPos.subtract(camera.position), camFwd) > 0;
@@ -1253,5 +1360,5 @@ runLoading();
 if (new URLSearchParams(location.search).has("test")) {
   window.__game = { scene, camera, player, hud, campfire, campfireInteract,
     damagePlayer, damageAnimal, getHeight, terrain, animals, meats, arrows, mgr,
-    testScenes, mine, shootArrow, updateArrows, showAchievement, BABYLON };
+    testScenes, mine, locations, underground, story, input, shootArrow, updateArrows, showAchievement, BABYLON };
 }

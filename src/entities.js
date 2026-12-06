@@ -903,6 +903,9 @@ export function updateAnimals(scene, dt, player, hud) {
       if (an.st.deathAge > 0.7) { an.mesh.dispose(); an.disposed = true; animals.splice(i, 1); }
       continue;
     }
+    // Локационные «животные» (дятел, гнездо) сами ведут свою анимацию:
+    // общий AI охотника им не нужен, но стрелы и damageAnimal работают как обычно.
+    if (an.noAI) { an.st.spawnAge += dt; continue; }
     if (an.kind === "anomaly") {
       // Сгусток стоит на месте и только пульсирует — это сюжетная мишень.
       an.st.spawnAge += dt;

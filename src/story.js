@@ -498,6 +498,16 @@ export function createStory(ctx) {
       state.inMine = false;
       end.style.display = "flex";
     },
+    // Обвал в шахте — не конец, а переход в подземный акт. Финальный экран
+    // остаётся только для будущего финала; здесь его не показываем.
+    enterUnderground() {
+      if (state.completed) return;
+      state.completed = true;
+      state.inMine = false;
+      panel.style.display = "none";
+      end.style.display = "none";
+      hud();
+    },
     update(dt) {
       // Первый вход в монитор: игрок сам увидит камеру без сигнала.
       if (mgr.monitorActive && !state.monitorViewed) {
