@@ -125,6 +125,16 @@ export class DangerZone {
     return Math.hypot(x - this.center.x, z - this.center.z) > this.radius;
   }
 
+  // Кислота отступила (игрок выбрался из-под земли): убираем стену и линию,
+  // возвращаем обычное небо. Радиус не трогаем — isOutside больше не нужен.
+  calm() {
+    this.acidCleared = true;
+    this.wall.setEnabled(false);
+    this.ring.setEnabled(false);
+    this.skyMix = 0;
+    this.updateSky(false, 1);
+  }
+
   // Плавно красим небо (clearColor) и туман в цвет заражения. У импостеров
   // дальнего леса свой ShaderMaterial с закэшированным vFogColor — его тоже
   // обновляем, иначе дальние деревья останутся в серой дымке.
@@ -145,6 +155,7 @@ export class DangerZone {
   }
 
   update(dt) {
+    if (this.acidCleared) return false;
     this.elapsed += dt;
     const progress = Math.min(1, this.elapsed / this.duration);
     this.radius = this.startRadius + (this.targetRadius - this.startRadius) * progress;

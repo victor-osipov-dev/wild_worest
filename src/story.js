@@ -8,6 +8,7 @@ import { DangerZone } from "./dangerZone.js";
 import { refreshInfection, clearBushes } from "./terrain.js";
 import { removeCamera, sparksAt } from "./entities.js";
 import { t, onLangChange } from "./i18n.js";
+import { sfx } from "./audio.js";
 
 export function createStory(ctx) {
   const { scene, player, mgr, hud, toast, buildCamera, terrain, screen, camera } = ctx;
@@ -22,6 +23,8 @@ export function createStory(ctx) {
     poking: false, pokeT: 0,
     infectT: 0,
     inMine: false,
+    acidCleared: false,
+    postGoal: false,
   };
 
   // Безопасная зона вокруг дома. Всё снаружи покрыто кислотно-зелёной
@@ -31,7 +34,10 @@ export function createStory(ctx) {
     startRadius: 55, targetRadius: 18, duration: 150, damage: 1.5,
     terrain,
   });
-  zone.onOutside = () => toast(t("КИСЛОТНАЯ ЗОНА — возвращайтесь к дому!"));
+  zone.onOutside = () => {
+    sfx("acidWarn");
+    toast(t("КИСЛОТА! Снаружи вы теряете здоровье"));
+  };
   // Весь лес за стеной заражён: terrain красит 3D-инстансы и дальние карточки.
   terrain.infectionAt = (x, z) => zone.isOutside(x, z);
   refreshInfection(terrain);
@@ -349,6 +355,7 @@ export function createStory(ctx) {
     if (pokeArrow) { pokeArrow.dispose(); pokeArrow = null; }
     player.st.resin = true;
     state.resinTaken = true;
+    sfx("pickup");
     held.setEnabled(true);
     drips.start();
     toast(t("Смола на стреле. Похоже, она растворяет всё, кроме дерева."));
@@ -381,7 +388,7 @@ export function createStory(ctx) {
   const panel = document.createElement("div");
   panel.id = "storyPanel";
   panel.style.cssText = [
-    "position:fixed", "right:14px", "top:14px", "z-index:70",
+    "position:fixed", "right:14px", "top:14px", "z-index:25",
     "width:min(330px,calc(100vw - 28px))", "padding:10px 12px",
     "border:1px solid #4a6a2a", "border-right:4px solid #8f3",
     "background:rgba(9,16,7,.88)", "color:#e9ffd9",
@@ -411,10 +418,10 @@ export function createStory(ctx) {
       text: "В лесу что-то грохнуло. Проверьте камеры — E у монитора в доме.",
       done: () => state.monitorViewed },
     { title: "Проверьте камеру",
-      text: "Одна камера не отвечает. Дойдите до неё и снимите остальные (E).",
+      text: "Одна камера не отвечает. Дойдите до места, где она стояла, и осмотрите слизь на земле.",
       done: () => state.remainsSeen },
     { title: "Исследуйте остатки",
-      text: "Кислота растворила камеру — у дерева осталась слизь. Нажмите E и поковыряйте её стрелой.",
+      text: "Кислота растворила камеру — у дерева осталась слизь. Подойдите и нажмите E, чтобы поковырять её стрелой.",
       done: () => !!player.st.resin },
     { title: "Расплавьте решётку",
       text: "Смола растворяет всё, кроме дерева. Опустите её на железную решётку над ямой (E).",
@@ -432,10 +439,22 @@ export function createStory(ctx) {
     if (!s) return;
     panel.innerHTML = `<div style="font-size:11px;color:#9b9;letter-spacing:2px">${t("НОВАЯ ЦЕЛЬ · {n}/{m}", { n: state.index + 1, m: STEPS.length })}</div>
       <div style="font-size:17px;color:#fff;margin:3px 0">${t(s.title)}</div>
-      <div>${t(s.text)}</div>`;
+      <div>${t(s.text)}</div>
+      <div id="storyDist" style="margin-top:5px;font-size:12px;color:#a8c09a"></div>`;
+  }
+  // Пост-цель после подземелья: свободное исследование вместо линейных шагов.
+  function renderPostGoal() {
+    panel.style.display = "block";
+    panel.innerHTML = `<div style="font-size:11px;color:#9b9;letter-spacing:2px">${t("ЛОКАЦИИ ОТКРЫТЫ")}</div>
+      <div style="font-size:17px;color:#fff;margin:3px 0">${t("Вернуться к дому")}</div>
+      <div>${t("Кислота отступила. Исследуйте лес по столбам света или вернитесь к дому.")}</div>
+      <div id="storyDist" style="margin-top:5px;font-size:12px;color:#a8c09a"></div>`;
   }
   renderPanel();
-  onLangChange(() => { renderPanel(); renderEnd(); });
+  onLangChange(() => {
+    if (state.postGoal) renderPostGoal(); else renderPanel();
+    renderEnd();
+  });
   toast(t("Грохот в лесу… зелёная стена уже близко"));
 
   function advance() {
@@ -443,6 +462,7 @@ export function createStory(ctx) {
     if (state.index < STEPS.length) {
       renderPanel();
       hud();
+      sfx("objective");
     }
   }
 
@@ -464,6 +484,27 @@ export function createStory(ctx) {
     feedBroken(cam) { return cam === doomed.root; },
     // Находится ли камера за стеной заражения — фид тогда видит зелёное небо.
     zoneOutside(x, z) { return zone.isOutside(x, z); },
+    // Для HUD: где стена и сколько метров до безопасной зоны.
+    zoneInfo(x, z) {
+      const d = Math.hypot(x - zone.center.x, z - zone.center.z);
+      return { outside: !state.acidCleared && d > zone.radius, radius: zone.radius,
+        gap: Math.max(0, d - zone.radius), cleared: !!state.acidCleared };
+    },
+    // После выхода из-под земли кислота отступает: лес снова можно исследовать,
+    // а все необязательные локации перестают быть «мёртвым контентом».
+    clearAcid() {
+      if (state.acidCleared) return;
+      state.acidCleared = true;
+      zone.calm();
+      terrain.infectionAt = () => false;
+      refreshInfection(terrain);
+    },
+    // Пост-цель: панель снова появляется, но уже про свободное исследование.
+    showPostGoal() {
+      state.postGoal = true;
+      renderPostGoal();
+      hud();
+    },
     // Куда ведёт жёлтая стрелка: монитор → камера/остатки → решётка.
     navTarget() {
       if (state.completed || state.melting || state.inMine) return null;
@@ -596,6 +637,7 @@ export function createStory(ctx) {
           drips.minSize = 0.015; drips.maxSize = 0.035;
           drips.minLifeTime = 0.35; drips.maxLifeTime = 0.8;
           drips.stop();
+          sfx("explosion");
           toast(t("Решётка провалилась — проход в яму открыт"));
         }
       }

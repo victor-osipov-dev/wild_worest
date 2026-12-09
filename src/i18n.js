@@ -341,7 +341,7 @@ const EN = {
   "ШАХТА ПРОЙДЕНА": "MINE CLEARED",
   "Вы выбрались из-под земли, пока лес наверху поглощала кислота.":
     "You made it out from underground while acid consumed the forest above.",
-  "Начать заново": "Play again",
+  "Начать заново": "Start over",
 
   // --- тестовые сцены (?scene=...) ---
   "ТЕСТ: {name}": "TEST: {name}",
@@ -367,6 +367,7 @@ const EN = {
   "Поляна. HP 40, 0 мяса. Лиса в ~10 м, волк в ~13 м. Их скорость обнулена, чтобы было удобно целиться.":
     "Clearing. HP 40, 0 meat. Fox at ~10 m, wolf at ~13 m. Their speed is zero to make aiming easier.",
   "Кликните по экрану — захват мыши.": "Click the screen to capture the mouse.",
+  "Кликните по экрану.": "Click the screen.",
   "Выстрелите в лису один раз (удержите ЛКМ 0.5–1 с и отпустите).":
     "Shoot the fox once (hold LMB for 0.5–1 s and release).",
   "Проверьте: стрела торчит в лисе, лиса жива и смотрит на вас.":
@@ -482,6 +483,141 @@ const EN = {
   "Сюжетная решётка над ямой и переход из леса в шахту (проверяются в обычной игре), звери, дом, камеры.":
     "The story grate over the pit and the transition from the forest into the mine (tested in the normal game), animals, house, cameras.",
   "Шахта пройдена! R — повторить": "Mine cleared! Press R to replay",
+
+  // --- тестовые сцены подземелья ---
+  "Подземелье · галерея": "Underground · gallery",
+  "Проверить выбор пути после обвала: узкий лаз или затопленный колодец, балкон с порохом и спуск в кристальный зал.":
+    "Check the path choice after the collapse: the narrow crawl or the flooded shaft, the powder balcony and the descent into the crystal hall.",
+  "старт в галерее после обвала": "start in the gallery after the collapse",
+  "два выхода: узкий лаз и затопленный колодец": "two exits: a narrow crawl and a flooded shaft",
+  "лаз: −8 HP и лампа остаётся; колодец: лампа теряется, вода уходит":
+    "crawl: −8 HP and the lamp stays; shaft: the lamp is lost, the water drains",
+  "балкон с обрывом: осмотр вниз и пороховая бочка":
+    "balcony over the chasm: look down and take the powder keg",
+  "спуск в кристальный зал только с порохом":
+    "the descent into the crystal hall requires powder",
+  "Галерея после обвала. HP 100, пороха нет. Впереди два выхода и балкон.":
+    "The gallery after the collapse. HP 100, no powder. Two exits and a balcony ahead.",
+  "Подойдите к левому колодцу (синяя вода) или правому лазу (зелёный сквозняк) и нажмите E.":
+    "Approach the left shaft (blue water) or the right crawl (green draft) and press E.",
+  "Проверьте: после лаза HP −8 и остаётся лампа; после нырка колодец сухой, лампа потеряна.":
+    "Check: after the crawl HP −8 and the lamp remains; after the dive the shaft is dry and the lamp is lost.",
+  "После выбора вы окажетесь на балконе. Подойдите к краю и нажмите E — посмотрите вниз.":
+    "After the choice you end up on the balcony. Approach the edge and press E to look down.",
+  "Возьмите пороховую бочку у перил (E) и снова подойдите к краю.":
+    "Take the powder keg by the railing (E) and return to the edge.",
+  "Нажмите E у края — спуск в кристальный зал.":
+    "Press E at the edge to descend into the crystal hall.",
+  "Нажмите R и повторите со вторым выходом.":
+    "Press R and repeat with the other exit.",
+  "Заслонка исчезает после выбора, игрок оказывается на балконе. Без пороха спуск не начинается; с порохом — переход в кристальный зал. При нырке вода в колодце уходит, при лазе остаётся лампа.":
+    "The slab disappears after the choice and the player reaches the balcony. Without powder the descent does not start; with powder it leads to the crystal hall. Diving drains the shaft, crawling keeps the lamp.",
+  "Стрельба и бой, вода кристального зала и река (отдельные сцены), поверхностные локации и сюжет.":
+    "Shooting and combat, the crystal hall water and the river (separate scenes), surface locations and story.",
+
+  "Кристальный зал · вода": "Crystal hall · water",
+  "Проверить поднимающуюся воду и выбор пороха: сток или трещина двери, открытие двери и выход к реке.":
+    "Check the rising water and the powder choice: the drain or the door crack, opening the door and reaching the river.",
+  "вода прибывает, в бассейне наносит урон": "the water rises and hurts inside the pool",
+  "сток порохом опускает воду": "powder in the drain lowers the water",
+  "трещина двери открывает проход, но вода продолжает прибывать":
+    "the door crack opens the way, but the water keeps rising",
+  "дверь и выход к реке": "the door and the way to the river",
+  "кольцо воды, пузыри и свет": "water ring, bubbles and light",
+  "Кристальный зал. HP 70, порох в руках. Подъём воды начнётся через ~20 секунд.":
+    "The crystal hall. HP 70, powder in hand. The water starts rising in ~20 seconds.",
+  "Осмотрите бассейн, островок и дверь.": "Inspect the pool, the island and the door.",
+  "Подойдите к стоку с вентилем и нажмите E — заложить порох в сток.":
+    "Approach the drain with the valve and press E to put powder in the drain.",
+  "Проверьте: вода уходит, дверь открывается.": "Check: the water drains and the door opens.",
+  "Или нажмите R и заложите порох в трещину двери — дверь откроется, но вода продолжит прибывать.":
+    "Or press R and put the powder into the door crack — the door opens, but the water keeps rising.",
+  "Пройдите в дверь и дойдите до реки.": "Go through the door and reach the river.",
+  "Сток осушает воду; трещина оставляет воду, но оба варианта открывают дверь. Вода наносит урон, пока игрок в бассейне. После двери появляется выход к реке.":
+    "The drain removes the water; the crack leaves it, but both open the door. Water hurts while the player is in the pool. Beyond the door the river exit appears.",
+  "Плот (следующая сцена), галерея и выбор выхода, поверхность.":
+    "The raft (next scene), the gallery and the exit choice, the surface.",
+
+  "Светящаяся река · лампа": "Glow river · lamp",
+  "Проверить рейс на плоту с лампой: управление, камни, урон и финиш.":
+    "Check the raft ride with the lamp: steering, rocks, damage and the finish.",
+  "A/D — руль, плот движется сам": "A/D — steer, the raft moves by itself",
+  "фонарь впереди освещает камни": "the front lamp lights up the rocks",
+  "удар о камень: урон, замедление, искры": "hitting a rock: damage, slowdown, sparks",
+  "финиш и выход на поверхность": "finish and exit to the surface",
+  "Плот в начале реки. Лампа горит, HP 100.": "The raft at the start of the river. The lamp is lit, HP 100.",
+  "Ведите плот A/D, объезжая камни.": "Steer the raft with A/D, going around the rocks.",
+  "Проверьте: при ударе HP падает, плот замедляется, летят искры, камень исчезает.":
+    "Check: on a hit HP drops, the raft slows, sparks fly and the rock disappears.",
+  "Доедьте до конца и посмотрите на выход.": "Ride to the end and look at the exit.",
+  "Плот идёт по реке, лампа светит вперёд. При ударе — урон 8, замедление и искры; в конце — выход на поверхность.":
+    "The raft moves along the river and the lamp lights the way. A hit deals 8 damage, slows the raft and makes sparks; at the end you reach the surface.",
+  "Тёмный рейс (отдельная сцена), кристальный зал, галерея, поверхностные локации.":
+    "The dark ride (separate scene), the crystal hall, the gallery, surface locations.",
+
+  "Светящаяся река · темнота": "Glow river · darkness",
+  "Проверить тёмный рейс: выше скорость, слабое свечение камней и больший урон.":
+    "Check the dark ride: higher speed, faint rock glow and more damage.",
+  "A/D — руль, скорость выше": "A/D — steer, higher speed",
+  "фонарь выключен": "the lamp is off",
+  "камни видны по свечению": "rocks are visible by their glow",
+  "удар больнее, замедление": "harder hits, slowdown",
+  "финиш и выход": "finish and exit",
+  "Плот в начале реки. Фонарь не горит, HP 100.": "The raft at the start of the river. The lamp is off, HP 100.",
+  "Ведите плот A/D по свечению кромок и камней.": "Steer the raft with A/D using the glow of the edges and rocks.",
+  "Убедитесь, что фонаря нет, а скорость выше, чем в светлом рейсе.":
+    "Make sure the lamp is gone and the speed is higher than in the lit ride.",
+  "Проверьте урон от камня.": "Check the damage from a rock.",
+  "Доедьте до конца; нажмите R.": "Ride to the end; press R.",
+  "Фонарь и его ореол скрыты. Скорость 10 против 6, урон 18 против 8. Камни видны по зелёным верхушкам.":
+    "The lamp and its halo are hidden. Speed is 10 vs 6, damage 18 vs 8. Rocks are visible by their green tops.",
+  "Светлый рейс (отдельная сцена), кристальный зал, галерея.":
+    "The lit ride (separate scene), the crystal hall, the gallery.",
+
+  // --- стартовый экран и HUD ---
+  "Кислотная стена сжимается к дому. Найдите, что убивает лес, — и уходите под землю.":
+    "The acid wall is closing in on the house. Find what is killing the forest — and get underground.",
+  "движение": "move",
+  "прыжок": "jump",
+  "натянуть лук": "draw the bow",
+  "взаимодействие": "interact",
+  "ЛКМ": "LMB",
+  "Звук: вкл": "Sound: on",
+  "Звук: выкл": "Sound: off",
+  "Смола": "Resin",
+  "Низкое здоровье — мясо у костра восстановит силы":
+    "Low health — meat at the campfire will restore you",
+  "КИСЛОТА · до безопасной зоны {n} м": "ACID · {n} m to the safe zone",
+  "КИСЛОТА! Снаружи вы теряете здоровье": "ACID! You lose health outside the safe zone.",
+  "Мясо. Пожарьте его у костра (ЛКМ) и съешьте — здоровье восстановится":
+    "Meat. Cook it at the campfire (LMB) and eat it to restore health.",
+  "Вы погибли. Очнулись у дома": "You died and woke up at the house.",
+  "Вы погибли. Очнулись на поверхности": "You died and woke up on the surface.",
+  "До цели: {n} м": "To the goal: {n} m",
+  "Кислота отступила. Световые столбы отметили места в лесу":
+    "The acid has receded. Light pillars mark places in the forest.",
+  "Кислота отступила. Лес снова свободен": "The acid has receded. The forest is free again.",
+  "ЛОКАЦИИ ОТКРЫТЫ": "LOCATIONS UNLOCKED",
+  "Кислота отступила. Исследуйте лес по столбам света или вернитесь к дому.":
+    "The acid has receded. Explore the forest by the light pillars or return home.",
+
+  // --- финальный экран ---
+  "ВОЗВРАЩЕНИЕ": "RETURN",
+  "ДОМ": "HOME",
+  "Вы выбрались из-под земли. Кислота отступила, и лес снова можно исследовать. Но что-то в нём изменилось.":
+    "You climbed out of the ground. The acid has receded and the forest can be explored again. But something in it has changed.",
+  "МИНУТ": "MINUTES",
+  "СЪЕДЕНО МЯСА": "MEAT EATEN",
+  "АЧИВКИ": "ACHIEVEMENTS",
+  "ЛОКАЦИИ": "LOCATIONS",
+  "Играть снова": "Play again",
+  "Продолжить исследовать": "Keep exploring",
+
+  // --- уточнённые шаги сюжета ---
+  "Одна камера не отвечает. Дойдите до места, где она стояла, и осмотрите слизь на земле.":
+    "One camera is not responding. Walk to where it stood and inspect the slime on the ground.",
+  "Кислота растворила камеру — у дерева осталась слизь. Подойдите и нажмите E, чтобы поковырять её стрелой.":
+    "The acid dissolved the camera — slime is left by the tree. Approach it and press E to poke it with an arrow.",
 };
 
 const CIS = new Set(["be", "kk", "uk", "uz", "ky", "tt"]);

@@ -16,6 +16,7 @@ import { createLocations } from "./locations.js";
 import { createMine } from "./mine.js";
 import { createUnderground } from "./underground.js";
 import { t, getLang, setLang, initI18n, onLangChange } from "./i18n.js";
+import { unlockAudio, startAmbient, sfx, isMuted, toggleMuted, onMuteChange } from "./audio.js";
 
 // Язык определяется на старте (SDK Яндекс Игр / браузер), пока видна заставка.
 initI18n();
@@ -165,6 +166,20 @@ let wildT = 5, forestT = 2, fadeT = -1, falling = false;
 // После подземного акта игрок снова на поверхности: сюжетная кислота больше
 // не тикает, но лес снова играбелен (локации, звери, камеры).
 let postMine = false;
+let locFound = 0, locTotal = 8;
+let runStart = 0, endingOpen = false, endingShown = false;
+let meatTaught = false, storyDistShown = -1;
+// Возврат к обычному небу после подземелья/рестарта. Импостерам дальнего
+// леса цвет тумана закэширован в шейдере, поэтому его нужно переписать.
+function resetSurfaceSky() {
+  scene.fogDensity = 0.008;
+  scene.fogColor.set(0.16, 0.18, 0.24);
+  scene.clearColor.set(0.16, 0.18, 0.24, 1);
+  for (const m of [terrain.treeMat, terrain.bushMat,
+    terrain.infTreeMat, terrain.infBushMat]) {
+    m?.setColor3?.("vFogColor", scene.fogColor);
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 let debugOn = false, debugT = 0;
@@ -175,10 +190,29 @@ window.addEventListener("error", (e) => {
   b.textContent = "ERR: " + (e.message || e.error);
 });
 function hud() {
-  $("stats").innerHTML = t("Здоровье: {hp}<br>Мясо: {meat}",
-    { hp: Math.ceil(player.st.hp), meat: player.st.meat })
-    + (player.st.resin ? "<br>" + t("Смола: есть") : "");
-  $("camCount").textContent = t("Камеры: {n} / 5", { n: mgr.list.length });
+  const hp = Math.max(0, Math.ceil(player.st.hp));
+  $("hpNum").textContent = hp;
+  $("hpFill").style.width = Math.min(100, hp) + "%";
+  $("hpFill").classList.toggle("low", hp <= 30);
+  $("meatNum").textContent = player.st.meat;
+  $("camCount").textContent = `${mgr.list.length} / 5`;
+  $("resChip").style.display = player.st.resin ? "inline-flex" : "none";
+  $("locChip").style.display = postMine ? "inline-flex" : "none";
+  $("locCount").textContent = `${locFound} / ${locTotal}`;
+  updateWarnLine();
+}
+// Постоянная строка-предупреждение под HUD: не спамит тостами, но всегда
+// напоминает, что мясо у костра — единственное лечение.
+let warnShown = null;
+function updateWarnLine() {
+  const el = $("warnLine");
+  if (!el) return;
+  const hp = player.st.hp;
+  const msg = hp <= 35 ? t("Низкое здоровье — мясо у костра восстановит силы") : "";
+  if (msg === warnShown) return;
+  warnShown = msg;
+  el.textContent = msg;
+  el.style.display = msg ? "block" : "none";
 }
 hud();
 // applyStatic подставляет стартовые значения — после смены языка возвращаем реальные
@@ -188,7 +222,7 @@ function toast(msg) {
   $("toast").style.display = "block";
   mgr.toastT = 2;
 }
-let achT = 0, achKey = null;
+let achT = 0, achKey = null, lastAchSfx = 0;
 // Каждая ачивка выдаётся один раз за сессию: повторные попадания в себя
 // или повторное сжигание дома не показывают баннер снова.
 const unlockedAchievements = new Set();
@@ -256,6 +290,10 @@ function renderAchievements() {
 function showAchievement(nameRu) {
   if (unlockedAchievements.has(nameRu)) return;
   unlockedAchievements.add(nameRu);
+  // Две ачивки подряд (например, выход на поверхность и корабль) не должны
+  // накладывать два аккорда друг на друга.
+  const nowAch = performance.now();
+  if (nowAch - lastAchSfx > 900) { lastAchSfx = nowAch; sfx("achievement"); }
   achKey = nameRu;
   $("achName").textContent = t(nameRu);
   $("achievement").style.display = "block";
@@ -267,6 +305,17 @@ onLangChange(() => {
   if (achKey) $("achName").textContent = t(achKey);
   if ($("pauseAchievements")?.style.display !== "none") renderAchievements();
 });
+
+// Маркер попадания: короткое кольцо в прицеле. Золотое — если зверь убит,
+// белое — если только ранен (у лисы и волка две жизни).
+function showHitMark(kill) {
+  const el = $("hitMark");
+  if (!el) return;
+  el.classList.remove("show", "kill");
+  void el.offsetWidth; // перезапуск CSS-анимации на быстрых повторных попаданиях
+  if (kill) el.classList.add("kill");
+  el.classList.add("show");
+}
 
 // ---------- дешёвые проверки: не гонять луч/свет/частицы, пока они не нужны ----------
 function setLight(light, on) {
@@ -394,6 +443,7 @@ canvas.addEventListener("pointerdown", (e) => {
     }
   }
   bow.drawing = true; bow.timer = 0;
+  sfx("bowDraw");
 });
 // Клик по подсказке тоже захватывает (у неё pointer-events:auto, до канваса не доходит)
 $("lockHint").addEventListener("pointerdown", (e) => { e.stopPropagation(); lockPointer(); });
@@ -492,10 +542,11 @@ function onInteract() {
     const root = hitCam.pickedMesh.metadata.root;
     removeCamera(mgr, root);
     root.dispose(); hud();
+    sfx("ui");
     return;
   }
   // 3) дверь (4м)
-  if (door.near) { door.open = !door.open; return; }
+  if (door.near) { door.open = !door.open; sfx("door"); return; }
   // 4) поставить камеру на ствол (луч 5м, боковая нормаль)
   const hit = rayFromCam(5, (m) => m.metadata?.kind === "tree" || m.metadata?.kind === "terrain");
   if (hit?.pickedMesh && mgr.list.length < 5) {
@@ -742,6 +793,7 @@ function enterMonitor() {
   mgr.monitorActive = true;
   mgr.yaw = 0; mgr.pitch = 0;
   monitorStep = 0;
+  sfx("monitorOn");
   document.exitPointerLock?.();
   $("camLabel").style.display = "block";
   $("monitorHelp").style.display = "block";
@@ -752,6 +804,7 @@ function exitMonitor() {
   mgr.monitorActive = false;
   mgr.yaw = 0; mgr.pitch = 0;
   monitorStep = 0;
+  sfx("monitorOff");
   $("camLabel").style.display = "none";
   $("monitorHelp").style.display = "none";
   lockPointer();
@@ -833,10 +886,41 @@ function togglePause(on) {
 $("btnAchievements").onclick = () => setAchievementsView(true);
 $("btnAchBack").onclick = () => setAchievementsView(false);
 $("btnContinue").onclick = () => togglePause(false);
+$("btnNewGame").onclick = () => location.reload();
+// Кнопки звука: на стартовом экране и в паузе. При первом клике создаём
+// AudioContext (жест пользователя), затем переключаем mute и обновляем текст.
+const soundButtons = [$("btnSound"), $("btnSoundPause")];
+function refreshSoundLabels() {
+  const label = isMuted() ? t("Звук: выкл") : t("Звук: вкл");
+  const ico = isMuted() ? "🔇" : "🔊";
+  for (const b of soundButtons) if (b) b.innerHTML = `${ico} <span>${label}</span>`;
+}
+function bindSoundButton(b) {
+  if (!b) return;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    unlockAudio();
+    const m = toggleMuted();
+    refreshSoundLabels();
+    if (!m) sfx("ui");
+  };
+}
+for (const b of soundButtons) bindSoundButton(b);
+onMuteChange(refreshSoundLabels);
+onLangChange(refreshSoundLabels);
+refreshSoundLabels();
+// Точка рестарта — всегда дом, даже если после подземного акта точка
+// возрождения успела переехать к сухому руслу.
+const houseSpawn = player.st.spawn.clone();
 $("btnRestart").onclick = () => {
   if (mine) mine.stop();
+  if (underground) underground.stop();
   falling = false; fadeT = -1;
-  player.mesh.position.copyFrom(player.st.spawn);
+  player.st.spawn.copyFrom(houseSpawn);
+  player.mesh.position.copyFrom(houseSpawn);
+  // После подземелья туман мог остаться кислотно-зелёным из сохранённого
+  // состояния; на поверхности с завершённым сюжетом возвращаем обычное небо.
+  if (story?.state.completed) resetSurfaceSky();
   player.st.hp = 100; player.st.burnT = 0; player.st.burnTick = 0;
   burnParticles.stop(); $("burnFlash").style.opacity = "0";
   $("burnLabel").style.display = "none";
@@ -844,7 +928,37 @@ $("btnRestart").onclick = () => {
   hud();
   togglePause(false);
 };
+// Финал: возвращение к дому после подземелья. Даём итоги забега и выбор —
+// начать заново или остаться в лесу и добить необязательные локации.
+function showEnding() {
+  if (endingShown) return;
+  endingShown = true;
+  endingOpen = true;
+  $("achievement").style.display = "none";
+  const mins = Math.max(1, Math.round((performance.now() - (runStart || performance.now())) / 60000));
+  const ach = unlockedAchievements.size;
+  const meat = player.st.meatEaten || 0;
+  const locs = locations ? locations.foundCount : 0;
+  $("endingStats").innerHTML = `
+    <div class="end-stat"><b>${mins}</b><span>${t("МИНУТ")}</span></div>
+    <div class="end-stat"><b>${meat}</b><span>${t("СЪЕДЕНО МЯСА")}</span></div>
+    <div class="end-stat"><b>${ach}/${ACHIEVEMENTS.length}</b><span>${t("АЧИВКИ")}</span></div>
+    <div class="end-stat"><b>${locs}/${locTotal}</b><span>${t("ЛОКАЦИИ")}</span></div>`;
+  $("ending").style.display = "flex";
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  sfx("objective");
+}
+$("btnEndingAgain").onclick = () => location.reload();
+$("btnEndingRoam").onclick = () => {
+  endingOpen = false;
+  $("ending").style.display = "none";
+  lockPointer();
+};
 $("btnStart").onclick = () => {
+  unlockAudio();
+  startAmbient();
+  sfx("ui");
+  runStart = performance.now();
   started = true;
   $("start").style.display = "none";
   lockPointer();
@@ -879,7 +993,11 @@ const underground = createUnderground({
     // остановлена, поэтому поверхность снова безопасна и играбельна.
     postMine = true;
     const spot = (locations && locations.shipSpot) || { x: 15, z: 17 };
-    const x = spot.x + 2.4, z = spot.z + 2.4;
+    // Выходим сбоку от корпуса, а не внутрь него: у корабля 7.6 м длины и
+    // 3.2 м ширины, и прежний спавн оказывался в трюме.
+    const sy = Math.atan2(HOUSE_POS.x - spot.x, HOUSE_POS.z - spot.z);
+    const x = spot.x + Math.cos(sy) * 5.4;
+    const z = spot.z - Math.sin(sy) * 5.4;
     const y = getHeight(x, z) + 0.6;
     player.mesh.position.set(x, y, z);
     player.st.spawn.copyFrom(player.mesh.position);
@@ -895,10 +1013,18 @@ const underground = createUnderground({
     const hemi = scene.getLightByName("hemi");
     if (sun) sun.intensity = 1.2;
     if (hemi) hemi.intensity = 0.55;
-    scene.fogDensity = 0.008;
+    resetSurfaceSky();
+    // Кислота отступила: лес снова безопасен, а столбы света показывают,
+    // куда идти за необязательными локациями. Это превращает финал в начало
+    // свободного исследования, а не в тупик.
+    if (story) story.clearAcid();
+    const beacons = locations?.revealAll ? locations.revealAll(180) : 0;
+    if (story) story.showPostGoal();
     hud();
     showAchievement("На поверхности");
-    if (toast) toast(t("Сухое русло. Дом далеко"));
+    if (toast) toast(beacons
+      ? t("Кислота отступила. Световые столбы отметили места в лесу")
+      : t("Кислота отступила. Лес снова свободен"));
     const hintEl = document.getElementById("hint");
     if (hintEl) hintEl.textContent = t("Вернуться к дому");
   },
@@ -909,10 +1035,11 @@ const underground = createUnderground({
 const testScenes = new URLSearchParams(location.search).has("scene")
   ? createTestScenes({
       scene, player, camera, campfire, door, glass, mgr,
-      hud, toast, buildCamera, mine,
+      hud, toast, buildCamera, mine, underground,
       autoStart: () => { started = true; $("start").style.display = "none"; },
       resetRuntime: () => {
         falling = false; fadeT = -1;
+        postMine = false;
         $("fade").style.opacity = "0";
         mgr.monitorActive = false; mgr.yaw = 0; mgr.pitch = 0;
         $("camLabel").style.display = "none";
@@ -972,7 +1099,7 @@ engine.runRenderLoop(() => {
   const dt = Math.min(0.05, raw);
   last = now;
   updateInfected(terrain, now / 1000, player.mesh.position);
-  if (!started || paused) { scene.render(); return; }
+  if (!started || paused || endingOpen) { scene.render(); return; }
 
   // Монитор как в camera_manager._process: поворот стрелками/WASD 2.0 рад/с,
   // фид-камера = активная * yaw * pitch каждый кадр, экран гаснет без камер.
@@ -1149,10 +1276,16 @@ engine.runRenderLoop(() => {
   setParticles(campfire.smoke, nearFire);
   setParticles(pit.motes, nearPit);
 
+  // Под землёй стрелять нельзя: убираем лук и прицел, чтобы они не занимали
+  // пол-экрана в тесных залах.
+  bow.root.setEnabled(!under);
+  $("crosshair").style.display = under ? "none" : "block";
+  $("camChip").style.display = under ? "none" : "inline-flex";
   updateBow(bow, dt);
   updateArrows(scene, dt, animals, glass, player, explodeCamera,
     (burning, pos) => { if (burning) igniteHouse(pos); },
-    () => showAchievement("Попал в себя!"));
+    () => showAchievement("Попал в себя!"),
+    (an) => showHitMark(!!an.st.dead));
   if (mine) {
     inMine = mine.active;
     if (inMine) mine.update(dt);
@@ -1163,6 +1296,41 @@ engine.runRenderLoop(() => {
   updateResins(scene, dt, player, toast);
   updateAnimals(scene, dt, player, hud);
   if (story) story.update(dt);
+
+  // ---------- HUD-состояние: кислота, локации, низкое здоровье ----------
+  if (locations) locFound = locations.foundCount;
+  const zoneInfo = story ? story.zoneInfo(pp.x, pp.z) : null;
+  const acidOutside = !!zoneInfo?.outside && !under;
+  $("acidWarn").style.display = acidOutside ? "block" : "none";
+  $("acidVignette").style.opacity = acidOutside ? "0.9" : "0";
+  if (acidOutside) {
+    $("acidText").textContent = t("КИСЛОТА · до безопасной зоны {n} м",
+      { n: Math.max(1, Math.ceil(zoneInfo.gap)) });
+  }
+  $("lowHp").style.opacity = (!under && player.st.hp <= 30)
+    ? (0.45 + 0.22 * Math.sin(now * 0.004)).toFixed(3) : "0";
+  updateWarnLine();
+  $("locCount").textContent = `${locFound} / ${locTotal}`;
+  // Первый подбор мяса — единственный момент, когда стоит объяснить цикл
+  // «мясо → костёр → лечение». Дальше игрок уже знает.
+  if (!meatTaught && player.st.meat > 0) {
+    meatTaught = true;
+    toast(t("Мясо. Пожарьте его у костра (ЛКМ) и съешьте — здоровье восстановится"));
+    mgr.toastT = 5;
+  }
+  // Смерть: короткое затемнение и текст, чтобы респавн не выглядел телепортом.
+  if (player.st.justDied) {
+    player.st.justDied = false;
+    $("fade").style.opacity = "0.85";
+    setTimeout(() => { $("fade").style.opacity = "0"; }, 520);
+    toast(t("Вы погибли. Очнулись на поверхности"));
+  }
+  // Финал: вернулся к дому после подземелья.
+  if (postMine && !endingShown
+    && Math.hypot(pp.x - HOUSE_POS.x, pp.z - HOUSE_POS.z) < 5.5) {
+    showEnding();
+  }
+
   if (locations) locations.update(dt,
     inMine || under || !!(story && (story.state.inMine || story.state.melting
       || (story.state.completed && !postMine))));
@@ -1246,6 +1414,21 @@ engine.runRenderLoop(() => {
     : null;
   const navTarget = (under ? underground.navTarget() : null)
     || postTarget || storyTarget || (markedCam ? markedCam.position : null);
+  // Дистанция до цели в сюжетной панели: помогает понять, сколько ещё идти.
+  const distEl = document.getElementById("storyDist");
+  if (distEl) {
+    if (navTarget && !mgr.monitorActive && !inMine) {
+      const d = Math.round(Math.hypot(navTarget.x - camera.position.x,
+        navTarget.z - camera.position.z));
+      if (d !== storyDistShown || !distEl.textContent) {
+        storyDistShown = d;
+        distEl.textContent = t("До цели: {n} м", { n: d });
+      }
+    } else if (storyDistShown !== -1) {
+      storyDistShown = -1;
+      distEl.textContent = "";
+    }
+  }
   const W = engine.getRenderWidth(), H = engine.getRenderHeight();
   const camFwd = camera.getDirection(new BABYLON.Vector3(0, 0, 1));
   if (navTarget && !mgr.monitorActive && !inMine) {
@@ -1360,5 +1543,7 @@ runLoading();
 if (new URLSearchParams(location.search).has("test")) {
   window.__game = { scene, camera, player, hud, campfire, campfireInteract,
     damagePlayer, damageAnimal, getHeight, terrain, animals, meats, arrows, mgr,
-    testScenes, mine, locations, underground, story, input, shootArrow, updateArrows, showAchievement, BABYLON };
+    testScenes, mine, locations, underground, story, input, shootArrow, updateArrows,
+    showAchievement, showEnding, resetSurfaceSky,
+    audio: { unlockAudio, startAmbient, sfx, isMuted, toggleMuted }, BABYLON };
 }

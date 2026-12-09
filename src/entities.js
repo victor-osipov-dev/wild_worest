@@ -4,6 +4,7 @@ import { getHeight, PIT_CENTER, HOUSE_POS } from "./noise.js";
 import { breakGlass } from "./world.js";
 import { MODELS_BASE } from "./assets.js";
 import { t } from "./i18n.js";
+import { sfx } from "./audio.js";
 
 const _down = new BABYLON.Vector3(0, -1, 0);
 const MAX_WALK_SLOPE = 2.0;  // ~63°: круче — уже стена воронки, вверх не пускаем
@@ -57,8 +58,8 @@ export function createPlayer(scene, camera) {
   mesh.metadata = { kind: "player" };
   mesh.layerMask = 0x2; // невидим для фид-камеры (как cull_mask без layer2)
   const st = { vel: new BABYLON.Vector3(0, 0, 0), hp: 100, meat: 0, grounded: false,
-    spawn: mesh.position.clone(), yaw: 2.4, pitch: 0, flash: 0,
-    burnT: 0, burnTick: 0 }; // горение в костре
+    spawn: mesh.position.clone(), yaw: 2.4, pitch: 0, flash: 0, shake: 0,
+    stepT: 0, burnT: 0, burnTick: 0 }; // горение в костре
   return { mesh, st };
 }
 
@@ -66,6 +67,7 @@ export function updatePlayer(scene, player, camera, input, dt, frozen) {
   const { mesh, st } = player;
   const SPEED = 5.0, GRAV = 9.8, MAXFALL = -20;
   if (frozen) { st.vel.set(0, 0, 0); return; }
+  const wasGrounded = st.grounded;
   // Babylon — левосторонний, камера смотрит +Z: forward=(sin yaw,0,cos yaw), right=+X при yaw 0
   const f = new BABYLON.Vector3(Math.sin(st.yaw), 0, Math.cos(st.yaw));
   const r = new BABYLON.Vector3(f.z, 0, -f.x);
@@ -134,7 +136,10 @@ export function updatePlayer(scene, player, camera, input, dt, frozen) {
   // Раньше эллипсоид упирался в крутой склон воронки и застревал на кромке.
   mesh.moveWithCollisions(move);
 
-  if (input.jump && st.grounded && !steep) { st.vel.y = 4.5; st.grounded = false; input.jump = false; }
+  if (input.jump && st.grounded && !steep) {
+    st.vel.y = 4.5; st.grounded = false; input.jump = false;
+    sfx("jump");
+  }
 
   if (mesh.position.y > -30) {
     // Над поверхностью: кинематическое следование рельефу, без инерции и скольжения.
@@ -182,6 +187,25 @@ export function updatePlayer(scene, player, camera, input, dt, frozen) {
   else st.camY += (camTargetY - st.camY) * Math.min(1, dt * 18);
   camera.position.set(mesh.position.x, st.camY, mesh.position.z);
   camera.rotation.set(st.pitch, st.yaw, 0);
+  // Короткая тряска на попадании/взрыве: урон чувствуется телом, а не только
+  // красной вспышкой. Затухает за ~0.25 с и не мешает целиться.
+  if (st.shake > 0) {
+    st.shake = Math.max(0, st.shake - dt * 2.2);
+    const k = st.shake;
+    camera.position.x += Math.sin(performance.now() * 0.085) * k * 0.09;
+    camera.position.y += Math.cos(performance.now() * 0.11) * k * 0.07;
+  }
+  // Шаги: тихий шорох, только когда игрок реально идёт по земле. Он даёт
+  // ощущение движения, но не перекрывает лук, удары и предупреждения.
+  if (!wasGrounded && st.grounded) {
+    sfx("land");
+    st.stepT = 0;
+  } else if (st.grounded && move.lengthSquared() > 0) {
+    st.stepT = (st.stepT || 0) + dt;
+    if (st.stepT >= 0.42) { st.stepT = 0; sfx("step"); }
+  } else {
+    st.stepT = 0;
+  }
   mesh.rotation.y = st.yaw;
 }
 
@@ -190,14 +214,25 @@ export function damagePlayer(player, amount, hud, flash = true) {
   // Удар зверя: экран краснеет ВСЁ СИЛЬНЕЕ (накопление, затухание — в main.js).
   // Урон зоны передаёт flash=false: там урон идёт каждую секунду и постоянная
   // красная вспышка просто залила бы весь экран.
-  if (flash) player.st.flash = Math.min(1, player.st.flash + 0.3);
+  if (flash) {
+    player.st.flash = Math.min(1, player.st.flash + 0.3);
+    player.st.shake = Math.min(0.5, (player.st.shake || 0) + 0.22);
+  }
   if (player.st.hp <= 0) {
+    sfx("death");
+    // Смерть — не мгновенный телепорт без объяснений: main покажет вспышку
+    // и короткий текст, а игрок очнётся у дома с полным здоровьем.
+    player.st.deaths = (player.st.deaths || 0) + 1;
+    player.st.justDied = true;
     player.mesh.position.copyFrom(player.st.spawn);
     player.st.vel.set(0, 0, 0);
     player.st.hp = 100;
     player.st.flash = 0; // после смерти экран снова чистый
+    player.st.shake = 0;
     player.st.burnT = 0; // и горение сбрасываем — иначе респавн сразу загорится
     player.st.burnTick = 0;
+  } else if (flash) {
+    sfx("hurt");
   }
   hud();
 }
@@ -292,7 +327,10 @@ export function createBow(scene, camera) {
   // Та же оперка, что и у вылетевшей стрелы — натянутая и летящая стрелы теперь совпадают.
   addFletching(scene, shaft, fletchMat(scene, new BABYLON.Color3(0.85, 0.18, 0.1)), true);
   root.parent = camera;
-  root.position.set(0.25, -0.15, 0.4); // впереди камеры (в Godot -0.4, т.к. там вперёд -Z)
+  // Чуть меньше и ближе к правому краю: лук остаётся заметным, но больше не
+  // закрывает треть экрана и не мешает целиться.
+  root.position.set(0.24, -0.15, 0.45);
+  root.scaling.setAll(0.84);
   return { root, limbs, strings, grip, tips, nocked, shaft, head, drawing: false, timer: 0 };
 }
 
@@ -390,6 +428,7 @@ const MINE_TRANSIENT_KINDS = new Set([
   "mineBat", "mineTarget", "mineCharge", "mineEgg", "mineGate", "mineDebris",
 ]);
 export function shootArrow(scene, camera, power, speedMul = 1) {
+  sfx("bowRelease");
   const t = Math.min(1, power / 1.2);
   // speedMul > 1 — ускоренные стрелы в тесной шахте.
   const speed = (6 + (25 - 6) * t * t) * speedMul;
@@ -448,7 +487,7 @@ function igniteArrow(a, scene, passThrough = false) {
   a.fire = ps;
 }
 
-export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onHouseHit, onSelfHit) {
+export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onHouseHit, onSelfHit, onAnimalHit) {
   for (let i = arrows.length - 1; i >= 0; i--) {
     const a = arrows[i];
     if (a.burning) {
@@ -539,6 +578,7 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
     if (groundHit) {
       a.mesh.position.y = getHeight(impact.x, impact.z) + 0.04;
       a.stopped = true;
+      sfx("arrowGround");
     } else if (hit?.pickedMesh && hit.distance <= stepLen + 0.001) {
       const m = hit.pickedMesh;
       const kind = m.metadata?.kind;
@@ -546,6 +586,7 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
       // проверяет цели по метаданным, а не по расстоянию до них.
       a.hitMeta = m.metadata || null;
       if (kind === "glass") {
+        sfx("glass");
         breakGlass(scene, glass);
         // Разбитое стекло больше не держит стрелу — она падает на землю.
         dropArrow(a, new BABYLON.Vector3((Math.random() - 0.5) * 0.6, -0.2, (Math.random() - 0.5) * 0.6));
@@ -575,6 +616,7 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
         node = node.parent;
       }
       if (camRoot) {
+        sfx("arrowHitWood");
         burstAt(scene, a.mesh.position, getFireTexture(scene), 24);
         onCameraHit?.(camRoot, a.mesh.position.clone());
         a.mesh.dispose(); arrows.splice(i, 1);
@@ -588,7 +630,9 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
         t = t.parent;
       }
       if (an) {
+        sfx("arrowHitFlesh");
         damageAnimal(scene, an, 1.0);
+        onAnimalHit?.(an, a.mesh.position.clone());
         // Запоминаем точку и направление в локальных осях зверя
         const inv = an.mesh.getWorldMatrix().clone();
         inv.invert();
@@ -635,6 +679,7 @@ export function updateMeats(scene, dt, player, hud) {
     if (m.mesh.position.y < g) { m.mesh.position.y = g; m.vel.set(0, 0, 0); }
     if (m.mesh.position.subtract(player.mesh.position).length() < 1.2) {
       player.st.meat++; hud();
+      sfx("pickup");
       m.mesh.dispose(); meats.splice(i, 1); continue;
     }
     if (m.age > 30) { m.mesh.dispose(); meats.splice(i, 1); }
@@ -666,6 +711,7 @@ export function updateResins(scene, dt, player, toast) {
     c.mesh.scaling.setAll(0.95 + 0.1 * Math.sin(c.age * 5));
     if (c.mesh.position.subtract(player.mesh.position).length() < 1.3) {
       player.st.resin = true;
+      sfx("pickup");
       toast(t("Смола получена — используйте её на решётке ямы"));
       c.mesh.dispose(); resins.splice(i, 1);
     }
@@ -865,6 +911,7 @@ export function damageAnimal(scene, an, dmg) {
   if (an.hp <= 0) {
     an.st.dead = true; an.st.deathAge = 0;
     an.mesh.setEnabled(false);
+    sfx("animalDeath");
     if (an.kind === "rabbit") spawnMeat(scene, an.mesh.position);
   } else if (an.kind !== "rabbit") an.st.forcedAggro = true;
 }

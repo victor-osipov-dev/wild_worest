@@ -7,6 +7,7 @@
 import * as BABYLON from "@babylonjs/core";
 import { arrows, getFireTexture, burstAt, sparksAt } from "./entities.js";
 import { t, onLangChange } from "./i18n.js";
+import { sfx } from "./audio.js";
 
 const FLOOR_Y = -60;
 const BASE_SPEED = 10;
@@ -1316,11 +1317,13 @@ export function createMine({ scene, camera, player, toast, onFinish, onAchieveme
     placeCartAt(0);
     lastStatus = "";
     if (toast) toast(t("Вагонетка покатилась! Впереди ворота и завалы"));
+    sfx("mineGo");
   }
 
   function finish() {
     if (!state.active) return;
     state.active = false; state.finished = true;
+    sfx("explosion");
     state.collapse = 0;
     showHud(false);
     lamp.setEnabled(false);
@@ -1374,6 +1377,7 @@ export function createMine({ scene, camera, player, toast, onFinish, onAchieveme
   function openGate(g) {
     if (g.open) return;
     g.open = true; g.openK = 0;
+    sfx(g.variant === "keg" ? "explosion" : "gate");
     for (const part of g.parts) part.setEnabled(false);
     g.marker.setEnabled(false);
     g.label.setEnabled(false);

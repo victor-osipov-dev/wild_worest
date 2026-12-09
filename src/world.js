@@ -3,6 +3,7 @@ import * as BABYLON from "@babylonjs/core";
 import { getHeight, HOUSE_POS, PIT_CENTER } from "./noise.js";
 import { asset } from "./assets.js";
 import { t } from "./i18n.js";
+import { sfx } from "./audio.js";
 
 export const HOUSE = { x: HOUSE_POS.x, z: HOUSE_POS.z };
 
@@ -229,6 +230,7 @@ export function updateDoor(door, playerPos, dt) {
 export function breakGlass(scene, glass) {
   if (glass.broken) return;
   glass.broken = true;
+  sfx("glass");
   glass.mesh.setEnabled(false);
   const shardMat = new BABYLON.StandardMaterial("shardMat", scene);
   shardMat.diffuseColor = new BABYLON.Color3(0.75, 0.88, 1.0);
@@ -436,6 +438,7 @@ export function updateCampfire(cf, dt) {
       cf.phase = "ready";
       cf.readyFlash = true;
       cf.meat.material.diffuseColor = FRIED_COLOR;
+      sfx("cookReady");
     }
   }
 }
@@ -451,12 +454,14 @@ export function campfireInteract(cf, player, hud, toast) {
     cf.phase = "idle"; cf.t = 0; cf.meat.setEnabled(false);
     player.st.hp = 100;
     player.st.meatEaten = (player.st.meatEaten || 0) + 1;
+    sfx("eat");
     hud();
     toast(t("Жареное мясо съедено — здоровье восстановлено"));
     return;
   }
   if (player.st.meat <= 0) { toast(t("Нет сырого мяса — охоться на кролика")); return; }
   player.st.meat--;
+  sfx("cook");
   hud();
   cf.phase = "cooking"; cf.t = 0;
   cf.meat.setEnabled(true);

@@ -7,6 +7,7 @@ import { getHeight, HOUSE_POS, PIT_CENTER } from "./noise.js";
 import { spawnAnimal, spawnMeat, animals, burstAt, getFireTexture,
   damageAnimal, damagePlayer } from "./entities.js";
 import { t } from "./i18n.js";
+import { sfx } from "./audio.js";
 
 const V3 = BABYLON.Vector3;
 
@@ -546,15 +547,15 @@ export function createLocations(ctx) {
 
   // Световые столбы над тайниками.
   const revealBeams = [];
-  function spawnBeam(x, z, r, g, b) {
+  function spawnBeam(x, z, r, g, b, life = 14) {
     const beam = BABYLON.MeshBuilder.CreateCylinder("relicBeam",
       { diameterTop: 0.45, diameterBottom: 2.2, height: 28, tessellation: 10 }, scene);
     beam.material = mat(scene, "relicBeamMat", new BABYLON.Color3(r * 0.4, g * 0.4, b * 0.4),
-      new BABYLON.Color3(r, g, b), 0.32);
+      new BABYLON.Color3(r, g, b), 0.24);
     beam.material.backFaceCulling = false;
     beam.position.set(x, getHeight(x, z) + 14, z);
     beam.isPickable = false;
-    revealBeams.push({ m: beam, age: 0 });
+    revealBeams.push({ m: beam, age: 0, life });
   }
 
   // ---------- Пороховая мельница: бочки и цепной взрыв ----------
@@ -652,13 +653,14 @@ export function createLocations(ctx) {
     if (!b.live || b.lit) return;
     b.lit = true; b.fuse = t;
     b.spark.setEnabled(true);
-    if (!silent) say("Фитиль зажжён. Беги");
+    if (!silent) { sfx("fuse"); say("Фитиль зажжён. Беги"); }
   }
 
   function explodeBarrel(b) {
     if (!b.live) return;
     b.live = false; b.lit = false;
     b.root.setEnabled(false);
+    sfx("explosion");
     const gy = getHeight(b.x, b.z);
     const pos = new V3(b.x, gy + 0.6, b.z);
     burstAt(scene, pos, getFireTexture(scene), 60);
@@ -905,6 +907,7 @@ export function createLocations(ctx) {
   // ---------- Реликвия: показать тайники ценой шума ----------
   function scanRelic() {
     state.relicScans++;
+    sfx("relic");
     const targets = [
       [state.shipFound, shipSpot.x, shipSpot.z, 1, 0.65, 0.2],
       [state.wellFound, wellSpot.x, wellSpot.z, 0.2, 1, 0.4],
@@ -929,12 +932,31 @@ export function createLocations(ctx) {
     }
   }
 
+  // После выхода из-под земли: отметить все ещё не найденные места, чтобы
+  // у свободного исследования была понятная цель. Это те же столбы, что
+  // показывает бинокль, только живут дольше.
+  function revealAll(life = 120) {
+    const targets = [
+      [state.shipFound, shipSpot.x, shipSpot.z, 1, 0.65, 0.2],
+      [state.wellFound, wellSpot.x, wellSpot.z, 0.2, 1, 0.4],
+      [state.stageFound, stageSpot.x, stageSpot.z, 1, 0.15, 0.5],
+      [state.treeFound, treeSpot.x, treeSpot.z, 0.9, 0.6, 0.1],
+      [state.watchFound, watchSpot.x, watchSpot.z, 0.4, 0.9, 1],
+      [state.millFound, millSpot.x, millSpot.z, 0.3, 0.3, 0.9],
+      [state.exchangeFound, exchangeSpot.x, exchangeSpot.z, 0.9, 0.8, 0.1],
+      [state.fieldFound, fieldSpot.x, fieldSpot.z, 0.4, 0.9, 0.4],
+    ].filter((t) => !t[0]);
+    for (const t of targets) spawnBeam(t[1], t[2], t[3], t[4], t[5], life);
+    return targets.length;
+  }
+
   // ---------- Биржа: вложить мясо и узнать курс ----------
   function trade() {
     if (player.st.meat <= 0) {
       say("Бирже нужно мясо. Хотя бы одно");
       return;
     }
+    sfx("coin");
     player.st.meat -= 1;
     state.trades++;
     state.tradeAnim = 0.001;
@@ -1060,6 +1082,7 @@ export function createLocations(ctx) {
     if (own) {
       state.autoGoals++;
       state.ballWolvesT = 0;
+      sfx("gate");
       if (!state.autoGoal) {
         state.autoGoal = true;
         unlock("Автогол");
@@ -1075,6 +1098,7 @@ export function createLocations(ctx) {
     }
     state.goals++;
     player.st.meat += 1;
+    sfx("goal");
     hud();
     if (state.goals === 1) say("Гол в далёкие ворота. +1 мясо");
     if (state.goals >= 3 && !state.hatTrick) {
@@ -1409,8 +1433,9 @@ export function createLocations(ctx) {
     for (let i = revealBeams.length - 1; i >= 0; i--) {
       const b = revealBeams[i];
       b.age += dt;
-      b.m.visibility = Math.max(0, 1 - b.age / 14);
-      if (b.age >= 14) { b.m.dispose(); revealBeams.splice(i, 1); }
+      const life = b.life || 14;
+      b.m.visibility = Math.max(0, 1 - b.age / life);
+      if (b.age >= life) { b.m.dispose(); revealBeams.splice(i, 1); }
     }
     if (!state.watchFound && dist2(watchSpot.x, watchSpot.z) < 14 * 14) {
       state.watchFound = true;
@@ -1552,6 +1577,7 @@ export function createLocations(ctx) {
     interact,
     hint,
     update,
+    revealAll,
     shipSpot, wellSpot, stageSpot, treeSpot, watchSpot, millSpot, exchangeSpot,
     fieldSpot, ballMesh, nearX, nearZ, farX, farZ,
     birdAn, nestAn, lampAn, revealBeams, barrels,
