@@ -220,7 +220,7 @@ export function createUnderground(ctx) {
   woodTex.uScale = 1.4; woodTex.vScale = 1.4;
   metalTex.uScale = 2; metalTex.vScale = 2;
   poolTex.uScale = 1.4; poolTex.vScale = 1.4;
-  riverTex.uScale = 1.4; riverTex.vScale = 16;
+  riverTex.uScale = 1.6; riverTex.vScale = 6;
 
   const rock = mat(scene, "ugRock", new BABYLON.Color3(0.88, 0.84, 0.78));
   rock.diffuseTexture = rockTex;
@@ -642,8 +642,8 @@ export function createUnderground(ctx) {
   waterMat2.diffuseTexture = poolTex;
   waterMat2.emissiveTexture = poolTex;
   waterMat2.specularColor = new BABYLON.Color3(0.4, 0.7, 0.62);
-  const riverMat = mat(scene, "ugRiver", new BABYLON.Color3(0.28, 0.6, 0.5),
-    new BABYLON.Color3(0.03, 0.24, 0.18), 0.94);
+  const riverMat = mat(scene, "ugRiver", new BABYLON.Color3(0.22, 0.5, 0.42),
+    new BABYLON.Color3(0.015, 0.09, 0.075), 0.94);
   riverMat.diffuseTexture = riverTex;
   riverMat.emissiveTexture = riverTex;
   riverMat.specularColor = new BABYLON.Color3(0.3, 0.55, 0.48);
@@ -839,7 +839,7 @@ export function createUnderground(ctx) {
   const poolLight = point("ugPoolLight", 6, 1.0, -4,
     new BABYLON.Color3(0.25, 0.8, 0.9), 0.8, 10);
   const fill = point("ugFill", 0, 5.4, 1,
-    new BABYLON.Color3(0.52, 0.46, 0.4), 0.55, 32);
+    new BABYLON.Color3(0.52, 0.46, 0.4), 0.8, 32);
   const galleryLamp = point("ugGalleryLamp", -8.5, 2.8, 3.2,
     new BABYLON.Color3(1, 0.62, 0.28), 0.55, 10);
   const balconyLamp = point("ugBalconyLamp", -3.5, 1.9, -22.8,
@@ -895,8 +895,8 @@ export function createUnderground(ctx) {
     m.isPickable = false;
     return m;
   }
-  const rideWaterMat = mat(scene, "ugRideWater", new BABYLON.Color3(0.16, 0.42, 0.35),
-    new BABYLON.Color3(0.02, 0.17, 0.13), 0.96);
+  const rideWaterMat = mat(scene, "ugRideWater", new BABYLON.Color3(0.14, 0.38, 0.32),
+    new BABYLON.Color3(0.012, 0.075, 0.06), 0.96);
   rideWaterMat.diffuseTexture = riverTex;
   rideWaterMat.emissiveTexture = riverTex;
   rideWaterMat.specularColor = new BABYLON.Color3(0.35, 0.6, 0.5);
@@ -958,6 +958,16 @@ export function createUnderground(ctx) {
     { diameter: 0.08, height: 1.5, tessellation: 6 }, scene);
   raftPole.material = rust; raftPole.position.set(0.7, 0.85, 0.9);
   raftPole.parent = raft; raftPole.isPickable = false;
+  // Руль: стойка с поперечной рукоятью перед гребцом. Без него подпись
+  // «A/D — руль» указывала в пустоту, а на плоту не было видно управления.
+  const raftHelmPost = BABYLON.MeshBuilder.CreateCylinder("ugRaftHelmPost",
+    { diameter: 0.07, height: 1.0, tessellation: 6 }, scene);
+  raftHelmPost.material = rust; raftHelmPost.position.set(0, 0.66, -0.95);
+  raftHelmPost.parent = raft; raftHelmPost.isPickable = false;
+  const raftHelmBar = BABYLON.MeshBuilder.CreateBox("ugRaftHelmBar",
+    { width: 1.15, height: 0.07, depth: 0.07 }, scene);
+  raftHelmBar.material = rust; raftHelmBar.position.set(0, 1.14, -0.95);
+  raftHelmBar.parent = raft; raftHelmBar.isPickable = false;
   const raftLampMesh = BABYLON.MeshBuilder.CreateSphere("ugRaftLampMesh",
     { diameter: 0.24, segments: 6 }, scene);
   // Фонарь впереди плота: он должен освещать камни, а не спину гребца.
@@ -1630,7 +1640,9 @@ export function createUnderground(ctx) {
     const wz = riverRoot.position.z + state.rideZ;
     player.mesh.position.set(wx, riverFloorY + bob, wz);
     player.mesh.rotation.y = player.st.yaw;
-    camera.position.set(wx, riverFloorY + 0.45 + bob * 1.2, wz);
+    // Камера на плоту — на уровне стоящего человека, а не на коленях:
+    // раньше глаз был в ~1 м над палубой, и ящик с бочкой закрывали полэкрана.
+    camera.position.set(wx, riverFloorY + 1.15 + bob * 1.2, wz);
     camera.rotation.set(player.st.pitch + Math.sin(state.rideT * 1.7) * 0.004,
       player.st.yaw, 0);
     rideAmbient.position.set(state.rideX, 2.4 + bob, state.rideZ);

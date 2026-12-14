@@ -69,6 +69,15 @@ export function buildHouse(scene) {
   // x -0.45..0.45 (FrontLeft/FrontRight/FrontTop), слева — проём окна (пилястры).
   mkWall(5.2, 0.16, 4.8, 0, 0.08, 0); // Floor, верх на 0.16
   mkWall(4.952, 2.2, 0.16, -0.002, 1.1, 2.2); // BackWall
+  // Потолок: без него изнутри были видны небо и обратная сторона крыши —
+  // дом читался как недостроенная коробка. Толщина 0.3 не попадает под
+  // эвристику «плита пола», поэтому потолок тоже часть горящих стен.
+  mkWall(5.2, 0.3, 4.8, 0, 2.35, 0); // Ceiling
+  // Коврик у кровати: тёмный войлок, чтобы не спорить с тёплым деревом.
+  const rugMat = new BABYLON.StandardMaterial("rugMat", scene);
+  rugMat.diffuseColor = new BABYLON.Color3(0.16, 0.1, 0.08);
+  rugMat.specularColor = new BABYLON.Color3(0, 0, 0);
+  mkBox("rug", 1.9, 0.024, 1.35, 0.05, 0.175, 0.75, rugMat, { pick: false });
   mkWall(0.16, 2.2, 4.4, 2.4, 1.1, 0); // RightWall
   mkWall(0.16, 1.5, 4.4, -2.4, 0.75, 0); // LeftLower (под окном)
   mkWall(0.16, 0.15, 4.4, -2.4, 2.125, 0); // LeftUpper (над окном)
@@ -157,7 +166,7 @@ export function buildHouse(scene) {
     inset.isPickable = false;
     woodParts.push(inset);
   }
-  const door = { pivot, open: false, target: 0, OPEN: -100 * Math.PI / 180, SPEED: 2.2,
+  const door = { pivot, open: false, target: 0, OPEN: -170 * Math.PI / 180, SPEED: 2.2,
     hintPos: new BABYLON.Vector3(HOUSE.x + 0.45, 2.4, HOUSE.z - 2.17) };
   doorMesh.metadata = { kind: "door" };
 

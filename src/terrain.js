@@ -526,16 +526,17 @@ export function initTerrain(scene) {
   trunkTpl.registerInstancedBuffer("color", 4);
   for (const t of leafTpls) t.registerInstancedBuffer("color", 4);
 
-  // Заражённая растительность: гнилостный нарост + фиолетовые споры.
-  // Материалы общие, поэтому пульсация подсветки — одно обновление на кадр.
+  // Заражённая растительность: болезненный жёлто-зелёный нарост и тёмные
+  // некротические вздутия. Больной лес должен выглядеть хуже здорового,
+  // а не ярче: неоновая зелень и фиолетовые споры читались как другой биом.
   const infLeafMat = new BABYLON.StandardMaterial("infTumorMat", scene);
-  infLeafMat.diffuseColor = new BABYLON.Color3(0.16, 0.34, 0.05);
-  infLeafMat.emissiveColor = new BABYLON.Color3(0.18, 0.42, 0.03);
+  infLeafMat.diffuseColor = new BABYLON.Color3(0.85, 0.85, 0.8);
+  infLeafMat.emissiveColor = new BABYLON.Color3(0.045, 0.055, 0.01);
   infLeafMat.specularColor = new BABYLON.Color3(0, 0, 0);
   const infBoilMat = new BABYLON.StandardMaterial("infBoilMat", scene);
-  infBoilMat.diffuseColor = new BABYLON.Color3(0.21, 0.06, 0.24);
-  infBoilMat.emissiveColor = new BABYLON.Color3(0.32, 0.08, 0.42);
-  infBoilMat.specularColor = new BABYLON.Color3(0.05, 0, 0.06);
+  infBoilMat.diffuseColor = new BABYLON.Color3(0.9, 0.85, 0.85);
+  infBoilMat.emissiveColor = new BABYLON.Color3(0.06, 0.014, 0.012);
+  infBoilMat.specularColor = new BABYLON.Color3(0.02, 0, 0);
   const tumorTpl = makeTumorTpl(scene, "tumorTpl", infLeafMat, 1.7);
   const boilTpl = makeTumorTpl(scene, "boilTpl", infBoilMat, 4.3);
 
@@ -1066,12 +1067,12 @@ export function refreshInfection(st) {
   }
 }
 
-const INFECT_SPRITE = new BABYLON.Color3(0.5, 0.82, 0.25);
+const INFECT_SPRITE = new BABYLON.Color3(0.6, 0.55, 0.25);
 const NORMAL_SPRITE = new BABYLON.Color3(1, 1, 1);
-const INFECT_TRUNK = new BABYLON.Color4(0.22, 0.30, 0.09, 1);
-const INFECT_TUMOR_A = new BABYLON.Color4(0.72, 1.0, 0.30, 1);
-const INFECT_TUMOR_B = new BABYLON.Color4(0.42, 0.80, 0.16, 1);
-const INFECT_BOIL = new BABYLON.Color4(0.85, 0.55, 1.0, 1);
+const INFECT_TRUNK = new BABYLON.Color4(0.17, 0.2, 0.08, 1);
+const INFECT_TUMOR_A = new BABYLON.Color4(0.55, 0.48, 0.16, 1);
+const INFECT_TUMOR_B = new BABYLON.Color4(0.36, 0.42, 0.12, 1);
+const INFECT_BOIL = new BABYLON.Color4(0.45, 0.16, 0.14, 1);
 const NORMAL_INST = new BABYLON.Color4(1, 1, 1, 1);
 
 // Полная замена модели дерева при заражении: ствол темнеет, вместо трёх шаров

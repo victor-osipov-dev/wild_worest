@@ -179,6 +179,11 @@ const saveComfort = () => {
 };
 player.st.shakeScale = comfort.shake;
 let hitStopT = 0, lowHpBeatT = 0, bowWasFull = false;
+// Если цель снаружи, а игрок ещё в доме, стрелка ведёт сначала к двери:
+// иначе она показывала сквозь стену и вела в тупик.
+const inHouse = (p) => Math.abs(p.x - HOUSE_POS.x) < 2.45
+  && Math.abs(p.z - HOUSE_POS.z) < 2.3 && p.y > -2;
+const doorGuide = new BABYLON.Vector3(HOUSE_POS.x, 0.6, HOUSE_POS.z - 3.4);
 // Возврат к обычному небу после подземелья/рестарта. Импостерам дальнего
 // леса цвет тумана закэширован в шейдере, поэтому его нужно переписать.
 function resetSurfaceSky() {
@@ -531,6 +536,13 @@ function toggleMark() {
 function rayFromCam(dist, pred) {
   return scene.pickWithRay(camera.getForwardRay(dist), pred);
 }
+// Дверь открывается по E только когда игрок рядом И смотрит на неё (или
+// стоит вплотную). Иначе подсказка про дверь висела в комнате постоянно —
+// даже когда игрок смотрел на кровать или на монитор.
+function doorLookedAt() {
+  if (!door.near) return false;
+  return !!rayFromCam(4, (m) => m.metadata?.kind === "door").pickedMesh;
+}
 function onInteract() {
   if (mgr.monitorActive) return;
   // Подземный акт: у него свои точки выбора и свои последствия.
@@ -557,7 +569,7 @@ function onInteract() {
     return;
   }
   // 3) дверь (4м)
-  if (door.near) { door.open = !door.open; sfx("door"); return; }
+  if (doorLookedAt()) { door.open = !door.open; sfx("door"); return; }
   // 4) поставить камеру на ствол (луч 5м, боковая нормаль)
   const hit = rayFromCam(5, (m) => m.metadata?.kind === "tree" || m.metadata?.kind === "terrain");
   if (hit?.pickedMesh && mgr.list.length < 5) {
@@ -1119,7 +1131,9 @@ if (story) {
     spawnAnimal(scene, "rabbit", new BABYLON.Vector3(-13, getHeight(-13, -13) + 0.5, -13)),
     spawnAnimal(scene, "rabbit", new BABYLON.Vector3(-4, getHeight(-4, -17) + 0.5, -17)),
     spawnAnimal(scene, "fox", new BABYLON.Vector3(9, getHeight(9, -14) + 0.5, -14)),
-    spawnAnimal(scene, "wolf", new BABYLON.Vector3(-16, getHeight(-16, 3) + 0.5, 3)),
+    // Волк не должен агриться на игрока в первую же секунду у дома:
+    // ставим его за границей 16 м, чтобы встреча была выбором, а не засадой.
+    spawnAnimal(scene, "wolf", new BABYLON.Vector3(-24, getHeight(-24, 6) + 0.5, 6)),
   );
 }
 
@@ -1280,9 +1294,14 @@ engine.runRenderLoop(() => {
     ? ((0.42 + 0.18 * Math.sin(now * 0.018)) * flashScale).toFixed(3) : "0";
   $("burnLabel").style.display = burning ? "block" : "none";
   // Визуальная подсказка прямо на стволе: светящийся кружок в точке крепления.
-  const treeHit = !mgr.monitorActive && treeNear(camera.position, 6)
+  // Возле сюжетной цели кружок не показываем — он перекрывал слизь и
+  // подсказку «поковырять стрелой», игрок тянулся вешать камеру вместо сюжета.
+  const storyAim = story ? story.navTarget() : null;
+  const nearStoryAim = !!storyAim && !mgr.monitorActive
+    && BABYLON.Vector3.DistanceSquared(camera.position, storyAim) < 9 * 9;
+  const treeHit = !mgr.monitorActive && !nearStoryAim && treeNear(camera.position, 6)
     ? rayFromCam(5, (m) => m.metadata?.kind === "tree") : null;
-  const canHangCamera = mgr.list.length < 5 && !!treeHit?.pickedMesh
+  const canHangCamera = !nearStoryAim && mgr.list.length < 5 && !!treeHit?.pickedMesh
     && Math.abs(treeHit.getNormal(true).y) < 0.6;
   if (canHangCamera) {
     const n = treeHit.getNormal(true);
@@ -1309,7 +1328,7 @@ engine.runRenderLoop(() => {
   }
   else if (canHangCamera) $("hint").textContent = t("E — повесить камеру на ствол");
   else if (treeHit?.pickedMesh && mgr.list.length >= 5) $("hint").textContent = t("Камеры: 5 / 5");
-  else if (door.near) $("hint").textContent = t("E — открыть/закрыть дверь");
+  else if (doorLookedAt()) $("hint").textContent = t("E — открыть/закрыть дверь");
   else if (postMine) $("hint").textContent = t("Вернуться к дому");
   else $("hint").textContent = "";
 
@@ -1370,7 +1389,7 @@ engine.runRenderLoop(() => {
   const zoneInfo = story ? story.zoneInfo(pp.x, pp.z) : null;
   const acidOutside = !!zoneInfo?.outside && !under;
   $("acidWarn").style.display = acidOutside ? "block" : "none";
-  $("acidVignette").style.opacity = acidOutside ? "0.9" : "0";
+  $("acidVignette").style.opacity = acidOutside ? "0.55" : "0";
   if (acidOutside) {
     $("acidText").textContent = t("КИСЛОТА · до безопасной зоны {n} м",
       { n: Math.max(1, Math.ceil(zoneInfo.gap)) });
@@ -1467,7 +1486,9 @@ engine.runRenderLoop(() => {
   const nav = $("navArrow");
   const navShape = $("navArrowShape");
   const mark = $("targetMark");
-  const storyTarget = story ? story.navTarget() : null;
+  const rawStoryTarget = story ? story.navTarget() : null;
+  const storyTarget = rawStoryTarget && inHouse(pp) && !inHouse(rawStoryTarget)
+    ? doorGuide : rawStoryTarget;
   const markedCam = mgr.marked >= 0 ? mgr.list[mgr.marked] : null;
   // Диод на самой модели: у помеченной камеры он мигает бирюзовым —
   // метку «Камера» легко связать с конкретным устройством в мире.

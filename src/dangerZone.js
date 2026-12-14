@@ -65,12 +65,15 @@ export class DangerZone {
       { width: 8, height: 256 }, scene, false);
     const g = grad.getContext();
     const lg = g.createLinearGradient(0, 0, 0, 256);
-    lg.addColorStop(0.0, "rgba(255,255,255,0.10)");
-    lg.addColorStop(0.3 * visible, "rgba(255,255,255,0.55)");
-    lg.addColorStop(0.72 * visible, "rgba(255,255,255,0.95)");
-    lg.addColorStop(visible, "rgba(255,255,255,0.40)");
-    lg.addColorStop(1.0, "rgba(255,255,255,0.40)");
+    // V=0 — низ цилиндра, V=1 — верх. Стена плотная у земли и растворяется
+    // к небу; раньше градиент был перевёрнут и стена висела зелёной полосой.
+    lg.addColorStop(0.0, "rgba(255,255,255,0.96)");
+    lg.addColorStop(0.28 * visible, "rgba(255,255,255,0.78)");
+    lg.addColorStop(0.7 * visible, "rgba(255,255,255,0.36)");
+    lg.addColorStop(visible, "rgba(255,255,255,0.10)");
+    lg.addColorStop(1.0, "rgba(255,255,255,0.0)");
     g.fillStyle = lg; g.fillRect(0, 0, 8, 256);
+    grad.hasAlpha = true;
     grad.update();
     grad.wrapU = grad.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 
@@ -84,6 +87,30 @@ export class DangerZone {
     wallMat.disableDepthWrite = true;
     wallMat.opacityTexture = grad;
     wallMat.alpha = 0.62;
+    // Вертикальные потёки поверх градиента: стена читается как живая
+    // кислотная мембрана, а не как ровная зелёная заливка неба.
+    const streak = new BABYLON.DynamicTexture("zoneWallStreaks",
+      { width: 128, height: 128 }, scene, false);
+    const sc = streak.getContext();
+    sc.clearRect(0, 0, 128, 128);
+    sc.fillStyle = "rgba(255,255,255,0.12)";
+    sc.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 80; i++) {
+      const x = Math.floor(Math.random() * 128);
+      const w = 1 + Math.floor(Math.random() * 3);
+      const a = 0.08 + Math.random() * 0.42;
+      const g2 = sc.createLinearGradient(0, 0, 0, 128);
+      g2.addColorStop(0, `rgba(255,255,255,${a * 0.15})`);
+      g2.addColorStop(0.55, `rgba(255,255,255,${a})`);
+      g2.addColorStop(1, `rgba(255,255,255,${a * 0.1})`);
+      sc.fillStyle = g2;
+      sc.fillRect(x, 0, w, 128);
+    }
+    streak.update();
+    streak.wrapU = streak.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+    streak.uScale = 7; streak.vScale = 2;
+    wallMat.emissiveTexture = streak;
+    this.wallStreak = streak;
     this.wall = BABYLON.MeshBuilder.CreateCylinder("dangerZoneWall", {
       diameter: 2, height: totalH, tessellation: 96,
       cap: BABYLON.Mesh.NO_CAP,
@@ -114,6 +141,11 @@ export class DangerZone {
 
   applyVisuals(dt = 0) {
     this.wall.scaling.set(this.radius, 1, this.radius);
+    // Потёки медленно поднимаются вверх — стена «дышит», даже когда стоит.
+    if (this.wallStreak) {
+      this.wallStreak.vOffset -= dt * 0.09;
+      if (this.wallStreak.vOffset < -1) this.wallStreak.vOffset += 1;
+    }
     this.lineT += dt;
     if (this.lineT >= 0.12) { this.lineT = 0; this.rebuildLine(); }
     const pulse = 0.85 + 0.15 * Math.sin(this.elapsed * 1.7);

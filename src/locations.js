@@ -6,6 +6,7 @@ import * as BABYLON from "@babylonjs/core";
 import { getHeight, HOUSE_POS, PIT_CENTER } from "./noise.js";
 import { spawnAnimal, spawnMeat, animals, burstAt, getFireTexture,
   damageAnimal, damagePlayer } from "./entities.js";
+import { asset } from "./assets.js";
 import { t } from "./i18n.js";
 import { sfx } from "./audio.js";
 
@@ -233,15 +234,25 @@ export function createLocations(ctx) {
   const wellY = getHeight(wellSpot.x, wellSpot.z);
   const well = new BABYLON.TransformNode("wishWell", scene);
   well.position.set(wellSpot.x, wellY, wellSpot.z);
-  const stone = mat(scene, "wellStone", new BABYLON.Color3(0.28, 0.28, 0.3));
+  const wellRockTex = new BABYLON.Texture(asset("assets/textures/rock_diff.jpg"), scene);
+  wellRockTex.uScale = 2; wellRockTex.vScale = 1.2;
+  const stone = new BABYLON.StandardMaterial("wellStone", scene);
+  stone.diffuseTexture = wellRockTex;
+  stone.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
   const stoneDark = mat(scene, "wellStoneDark", new BABYLON.Color3(0.16, 0.17, 0.18));
-  const ring = BABYLON.MeshBuilder.CreateCylinder("wellRing",
-    { diameter: 2.2, height: 0.85, tessellation: 14 }, scene);
-  ring.material = stone; ring.position.y = 0.42; ring.parent = well; ring.isPickable = false;
+  // Настоящий колодец: каменный обод-тор, тёмный ствол и вода внизу.
+  // Раньше это был сплошной цилиндр с чёрным диском сверху — «тумба», а не колодец.
+  const rim = BABYLON.MeshBuilder.CreateTorus("wellRim",
+    { diameter: 2.2, thickness: 0.55, tessellation: 18 }, scene);
+  rim.material = stone; rim.position.y = 0.85; rim.parent = well; rim.isPickable = false;
+  const shaft = BABYLON.MeshBuilder.CreateCylinder("wellShaft",
+    { diameter: 1.55, height: 1.6, tessellation: 18 }, scene);
+  shaft.material = mat(scene, "wellShaftMat", new BABYLON.Color3(0.05, 0.055, 0.06));
+  shaft.position.y = 0.15; shaft.parent = well; shaft.isPickable = false;
   const inner = BABYLON.MeshBuilder.CreateCylinder("wellHole",
-    { diameter: 1.55, height: 0.06, tessellation: 14 }, scene);
+    { diameter: 1.5, height: 0.05, tessellation: 18 }, scene);
   inner.material = mat(scene, "wellHoleMat", new BABYLON.Color3(0.01, 0.02, 0.02));
-  inner.position.y = 0.82; inner.parent = well; inner.isPickable = false;
+  inner.position.y = 0.9; inner.parent = well; inner.isPickable = false;
   // Внутри — зелёный отсвет: колодец «живой», к нему тянет.
   const wellGlow = new BABYLON.PointLight("wellGlowLight", new V3(0, 0.9, 0), scene);
   wellGlow.diffuse = new BABYLON.Color3(0.2, 0.9, 0.35);
@@ -257,6 +268,10 @@ export function createLocations(ctx) {
     post.material = stoneDark; post.position.set(x, 1.25, 0); post.parent = well;
     post.isPickable = false;
   }
+  const wellBeam = BABYLON.MeshBuilder.CreateBox("wellBeam",
+    { width: 2.0, height: 0.12, depth: 0.14 }, scene);
+  wellBeam.material = stoneDark; wellBeam.position.set(0, 2.55, 0);
+  wellBeam.parent = well; wellBeam.isPickable = false;
   const roof = BABYLON.MeshBuilder.CreateCylinder("wellRoof",
     { diameterTop: 0.08, diameterBottom: 2.7, height: 1.0, tessellation: 4 }, scene);
   roof.material = mat(scene, "wellRoofMat", new BABYLON.Color3(0.18, 0.12, 0.08));
@@ -284,7 +299,7 @@ export function createLocations(ctx) {
   stage.position.set(stageSpot.x, stageY, stageSpot.z);
   stage.rotation.y = Math.atan2(HOUSE_POS.x - stageSpot.x, HOUSE_POS.z - stageSpot.z);
   const stageWood = mat(scene, "stageWood", new BABYLON.Color3(0.16, 0.12, 0.1));
-  const stageBlack = mat(scene, "stageBlack", new BABYLON.Color3(0.055, 0.05, 0.055));
+  const stageBlack = mat(scene, "stageBlack", new BABYLON.Color3(0.11, 0.095, 0.11));
   const stageRed = mat(scene, "stageRed", new BABYLON.Color3(0.42, 0.04, 0.03),
     new BABYLON.Color3(0.55, 0.04, 0.02));
   const platform = BABYLON.MeshBuilder.CreateBox("stagePlatform",
@@ -295,6 +310,30 @@ export function createLocations(ctx) {
     { width: 6, height: 3.2, depth: 0.25 }, scene);
   backWall.material = stageBlack; backWall.position.set(0, 1.9, -2.0);
   backWall.parent = stage; backWall.isPickable = false;
+  // Деревянная рама и красный логотип: чёрная плита без них читалась
+  // как монолит, а не как сцена.
+  for (const sx of [-2.85, 2.85]) {
+    const frame = BABYLON.MeshBuilder.CreateBox("stageFrame",
+      { width: 0.18, height: 3.45, depth: 0.2 }, scene);
+    frame.material = stageWood; frame.position.set(sx, 1.72, -1.92);
+    frame.parent = stage; frame.isPickable = false;
+  }
+  const frameTop = BABYLON.MeshBuilder.CreateBox("stageFrameTop",
+    { width: 5.9, height: 0.18, depth: 0.2 }, scene);
+  frameTop.material = stageWood; frameTop.position.set(0, 3.38, -1.92);
+  frameTop.parent = stage; frameTop.isPickable = false;
+  const stageLogo = BABYLON.MeshBuilder.CreateTorus("stageLogo",
+    { diameter: 1.15, thickness: 0.1, tessellation: 24 }, scene);
+  stageLogo.material = stageRed;
+  stageLogo.position.set(0, 2.2, -1.83); stageLogo.rotation.x = Math.PI / 2;
+  stageLogo.parent = stage; stageLogo.isPickable = false;
+  for (let i = 0; i < 7; i++) {
+    const bulb = BABYLON.MeshBuilder.CreateSphere("stageBulb",
+      { diameter: 0.1, segments: 6 }, scene);
+    bulb.material = stageRed;
+    bulb.position.set(-2.4 + i * 0.8, 3.2, -1.8);
+    bulb.parent = stage; bulb.isPickable = false;
+  }
   // Колонки: два ящика с «динамиками» смотрят в лес.
   for (const side of [-1, 1]) {
     const tower = BABYLON.MeshBuilder.CreateBox("stageSpeaker",
@@ -491,22 +530,53 @@ export function createLocations(ctx) {
   const towerRust = mat(scene, "watchRust", new BABYLON.Color3(0.3, 0.17, 0.09));
   const towerLens = mat(scene, "watchLens", new BABYLON.Color3(0.08, 0.3, 0.22),
     new BABYLON.Color3(0.1, 0.6, 0.4), 0.8);
-  // Три ноги сходятся к площадке.
+  // Три ноги сходятся к площадке. Толщина важна: на 40 м тонкие ножки
+  // исчезали, и площадка выглядела парящей в воздухе.
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
     const leg = BABYLON.MeshBuilder.CreateCylinder("watchLeg",
-      { diameterTop: 0.09, diameterBottom: 0.16, height: 4.5, tessellation: 6 }, scene);
+      { diameterTop: 0.17, diameterBottom: 0.3, height: 4.5, tessellation: 6 }, scene);
     leg.material = towerRust;
     leg.position.set(Math.cos(a) * 0.95, 2.1, Math.sin(a) * 0.95);
     leg.rotation.z = -Math.cos(a) * 0.2;
     leg.rotation.x = Math.sin(a) * 0.2;
     leg.parent = watch; leg.isPickable = false;
   }
+  // Горизонтальный обруч-раскос связывает ноги в середине высоты.
+  const brace = BABYLON.MeshBuilder.CreateCylinder("watchBrace",
+    { diameter: 2.02, height: 0.09, tessellation: 12,
+      cap: BABYLON.Mesh.NO_CAP }, scene);
+  brace.material = towerRust; brace.position.y = 2.3;
+  brace.parent = watch; brace.isPickable = false;
   // Площадка и перила.
   const watchPlatform = BABYLON.MeshBuilder.CreateBox("watchPlatform",
     { width: 2.1, height: 0.16, depth: 2.1 }, scene);
   watchPlatform.material = towerMetal; watchPlatform.position.y = 4.3;
   watchPlatform.parent = watch; watchPlatform.isPickable = false;
+  // Стойки перил: без них рамка висела над площадкой отдельным квадратом.
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const post = BABYLON.MeshBuilder.CreateBox("watchPost",
+        { width: 0.08, height: 0.68, depth: 0.08 }, scene);
+      post.material = towerRust;
+      post.position.set(sx * 1.0, 4.62, sz * 1.0);
+      post.parent = watch; post.isPickable = false;
+    }
+  // Лестница на площадку: объясняет, как вышка вообще используется.
+  for (const sx of [-0.34, 0.34]) {
+    const rail = BABYLON.MeshBuilder.CreateBox("watchLadderRail",
+      { width: 0.07, height: 4.25, depth: 0.07 }, scene);
+    rail.material = towerRust;
+    rail.position.set(sx, 2.3, 1.08);
+    rail.parent = watch; rail.isPickable = false;
+  }
+  for (let ly = 0.35; ly < 4.15; ly += 0.46) {
+    const rung = BABYLON.MeshBuilder.CreateBox("watchLadderRung",
+      { width: 0.72, height: 0.055, depth: 0.06 }, scene);
+    rung.material = towerRust;
+    rung.position.set(0, ly, 1.08);
+    rung.parent = watch; rung.isPickable = false;
+  }
   for (const [dx, dz, w, d] of [[0, 1, 2.1, 0.08], [0, -1, 2.1, 0.08],
     [1, 0, 0.08, 2.1], [-1, 0, 0.08, 2.1]]) {
     const rail = BABYLON.MeshBuilder.CreateBox("watchRail",
@@ -575,6 +645,10 @@ export function createLocations(ctx) {
   mill.position.set(millSpot.x, millY, millSpot.z);
   mill.rotation.y = Math.atan2(HOUSE_POS.x - millSpot.x, HOUSE_POS.z - millSpot.z);
   const millStone = mat(scene, "millStone", new BABYLON.Color3(0.3, 0.29, 0.26));
+  const rockTex = new BABYLON.Texture(asset("assets/textures/rock_diff.jpg"), scene);
+  rockTex.uScale = 2.2; rockTex.vScale = 1.4;
+  millStone.diffuseTexture = rockTex;
+  millStone.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
   const millStoneDark = mat(scene, "millStoneDark", new BABYLON.Color3(0.16, 0.16, 0.15));
   const millWood = mat(scene, "millWood", new BABYLON.Color3(0.22, 0.14, 0.08));
   const barrelMat = mat(scene, "barrelWood", new BABYLON.Color3(0.26, 0.16, 0.08));
@@ -583,15 +657,28 @@ export function createLocations(ctx) {
   const sparkMat = mat(scene, "barrelSpark", new BABYLON.Color3(1, 0.6, 0.1),
     new BABYLON.Color3(1, 0.45, 0.05));
 
-  // Стены и пролом: мельница полуразрушена.
-  const wall = BABYLON.MeshBuilder.CreateBox("millWall",
-    { width: 4.4, height: 2.5, depth: 0.5 }, scene);
-  wall.material = millStone; wall.position.set(0, 1.25, -1.6);
-  wall.parent = mill; wall.isPickable = false;
+  // Стены и пролом: мельница полуразрушена. Три прясла разной высоты
+  // вместо одного серого параллелепипеда; низ утоплен в землю.
+  for (const [wx, ww, wh] of [[-1.45, 1.45, 2.4], [0.15, 1.15, 1.55], [1.55, 1.25, 2.05]]) {
+    const seg = BABYLON.MeshBuilder.CreateBox("millWall",
+      { width: ww, height: wh, depth: 0.5 }, scene);
+    seg.material = millStone; seg.position.set(wx, wh / 2 - 0.25, -1.6);
+    seg.parent = mill; seg.isPickable = false;
+  }
   const wallLow = BABYLON.MeshBuilder.CreateBox("millWallLow",
     { width: 2.4, height: 1.1, depth: 0.5 }, scene);
-  wallLow.material = millStoneDark; wallLow.position.set(1.3, 0.55, -1.6);
+  wallLow.material = millStoneDark; wallLow.position.set(1.3, 0.3, -1.6);
   wallLow.parent = mill; wallLow.isPickable = false;
+  // Обломки у основания: стена не «воткнута» в идеально ровную землю.
+  for (const [rx, rz, rs] of [[-2.0, -1.3, 0.45], [-1.0, -1.15, 0.3],
+    [0.7, -1.2, 0.38], [2.0, -1.35, 0.32]]) {
+    const rub = BABYLON.MeshBuilder.CreateBox("millRubble",
+      { width: rs, height: rs * 0.55, depth: rs * 0.8 }, scene);
+    rub.material = millStone;
+    rub.position.set(rx, rs * 0.24, rz);
+    rub.rotation.set(0.1, rx * 0.7, 0.14);
+    rub.parent = mill; rub.isPickable = false;
+  }
   for (const x of [-1.7, 1.7]) {
     const beam = BABYLON.MeshBuilder.CreateCylinder("millBeam",
       { diameter: 0.18, height: 3.4, tessellation: 7 }, scene);

@@ -130,6 +130,7 @@ export function createStory(ctx) {
   // ---------- Растворение камер в кислотной зоне ----------
   const DISSOLVE_TIME = 10;
   let remainsPos = null;
+  let beacon = null, beaconMat = null, remainsGlow = null;
 
   function applyDissolve(c, k) {
     if (Math.abs(k - c.lastK) < 0.01) return;
@@ -151,14 +152,25 @@ export function createStory(ctx) {
 
     const group = new BABYLON.TransformNode("camRemains", scene);
     const slimeMat = new BABYLON.StandardMaterial("slimeMat", scene);
-    slimeMat.diffuseColor = new BABYLON.Color3(0.14, 0.38, 0.03);
-    slimeMat.emissiveColor = new BABYLON.Color3(0.24, 0.68, 0.05);
-    slimeMat.alpha = 0.92;
+    slimeMat.diffuseColor = new BABYLON.Color3(0.08, 0.24, 0.02);
+    slimeMat.emissiveColor = new BABYLON.Color3(0.09, 0.3, 0.025);
+    slimeMat.specularColor = new BABYLON.Color3(0.25, 0.55, 0.2);
+    slimeMat.specularPower = 28;
+    slimeMat.alpha = 0.96;
 
-    const puddle = BABYLON.MeshBuilder.CreateCylinder("slimePuddle",
-      { diameter: 1.5, height: 0.07, tessellation: 18 }, scene);
-    puddle.position.set(rx, gy + 0.05, rz);
+    // Не идеальный блин, а неровная лужа из двух сплюснутых сфер:
+    // ровный цилиндр читался как зелёная тарелка на земле.
+    const puddle = BABYLON.MeshBuilder.CreateSphere("slimePuddle",
+      { diameter: 1.7, segments: 16 }, scene);
+    puddle.scaling.set(1, 0.07, 0.9);
+    puddle.position.set(rx, gy + 0.06, rz);
     puddle.material = slimeMat; puddle.parent = group; puddle.isPickable = false;
+
+    const puddle2 = BABYLON.MeshBuilder.CreateSphere("slimePuddle2",
+      { diameter: 1.05, segments: 14 }, scene);
+    puddle2.scaling.set(1, 0.06, 0.72);
+    puddle2.position.set(rx + 0.5, gy + 0.055, rz - 0.34);
+    puddle2.material = slimeMat; puddle2.parent = group; puddle2.isPickable = false;
 
     const fragMat = new BABYLON.StandardMaterial("camFragMat", scene);
     fragMat.diffuseColor = new BABYLON.Color3(0.12, 0.15, 0.11);
@@ -176,6 +188,46 @@ export function createStory(ctx) {
     drip.position.set(x, gy + 0.5, z);
     drip.scaling.set(0.7, 1.7, 0.7);
     drip.material = slimeMat; drip.parent = group; drip.isPickable = false;
+
+    // Столб света над остатками: единственный ориентир в 60 м от дома.
+    // Без него игрок идёт по стрелке в пустой лес и не понимает, что нашёл цель.
+    const bg = new BABYLON.DynamicTexture("beaconGrad", { width: 4, height: 128 }, scene, false);
+    const bctx = bg.getContext();
+    const bgr = bctx.createLinearGradient(0, 0, 0, 128);
+    // V=0 — низ: луч яркий у земли и растворяется к небу.
+    bgr.addColorStop(0, "rgba(255,255,255,0.95)");
+    bgr.addColorStop(0.3, "rgba(255,255,255,0.6)");
+    bgr.addColorStop(0.65, "rgba(255,255,255,0.2)");
+    bgr.addColorStop(1, "rgba(255,255,255,0)");
+    bctx.fillStyle = bgr; bctx.fillRect(0, 0, 4, 128);
+    bg.hasAlpha = true;
+    bg.update();
+    bg.wrapU = bg.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+    beaconMat = new BABYLON.StandardMaterial("beaconMat", scene);
+    beaconMat.diffuseColor = new BABYLON.Color3(0.35, 0.7, 0.1);
+    beaconMat.emissiveColor = new BABYLON.Color3(0.7, 1.0, 0.3);
+    beaconMat.specularColor = BABYLON.Color3.Black();
+    beaconMat.disableLighting = true;
+    beaconMat.fogEnabled = false;
+    beaconMat.backFaceCulling = false;
+    beaconMat.disableDepthWrite = true;
+    beaconMat.opacityTexture = bg;
+    beaconMat.alpha = 0.34;
+    beacon = BABYLON.MeshBuilder.CreateCylinder("remainsBeacon",
+      { diameterTop: 0.12, diameterBottom: 1.25, height: 15, tessellation: 18,
+        cap: BABYLON.Mesh.NO_CAP }, scene);
+    beacon.position.set(rx, gy + 7.5, rz);
+    beacon.material = beaconMat;
+    beacon.isPickable = false;
+
+    // Зелёная подсветка слизи: от дерева и травы пятно иначе терялось,
+    // особенно если игрок подходит со стороны ствола.
+    remainsGlow = new BABYLON.PointLight("remainsGlow",
+      new BABYLON.Vector3(rx, gy + 0.7, rz), scene);
+    remainsGlow.diffuse = new BABYLON.Color3(0.45, 1.0, 0.18);
+    remainsGlow.specular = BABYLON.Color3.Black();
+    remainsGlow.intensity = 0.55;
+    remainsGlow.range = 5.5;
   }
 
   // Обречённая камера: визуально рассыпается, но до первого просмотра
@@ -355,6 +407,7 @@ export function createStory(ctx) {
     if (pokeArrow) { pokeArrow.dispose(); pokeArrow = null; }
     player.st.resin = true;
     state.resinTaken = true;
+    if (beacon) beacon.setEnabled(false);
     sfx("pickup");
     held.setEnabled(true);
     drips.start();
@@ -602,6 +655,16 @@ export function createStory(ctx) {
         pokeArrow.resin.scaling.setAll(Math.min(1, Math.max(0, (t - 0.45) / 0.7)));
         if (t >= 1.5) finishPoke();
       }
+
+      // Столб света над остатками: мягко пульсирует, пока игрок не забрал смолу.
+      if (beacon && beacon.isEnabled()) {
+        const bt = performance.now() * 0.001;
+        beaconMat.alpha = 0.38 + 0.12 * Math.sin(bt * 2.1);
+        const bs = 1 + 0.07 * Math.sin(bt * 1.6);
+        beacon.scaling.x = bs; beacon.scaling.z = bs;
+        beacon.rotation.y += dt * 0.35;
+      }
+      if (remainsGlow) remainsGlow.intensity = 0.5 + 0.15 * Math.sin(performance.now() * 0.0026);
 
       // Стрела в руке слегка покачивается, как предмет в руке.
       if (player.st.resin && held.isEnabled()) {
