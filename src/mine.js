@@ -833,7 +833,7 @@ export function createMine({ scene, camera, player, toast, onFinish, onAchieveme
       fuse.rotation.z = 0.35; fuse.material = ropeMat;
       fuse.parent = base; fuse.isPickable = false;
       parts.push(keg, band, fuse);
-      targetLocal = new BABYLON.Vector3(keg.position.x, 1.1, keg.position.z);
+      targetLocal = new BABYLON.Vector3(keg.position.x, keg.position.y + 0.05, keg.position.z);
       markerLocal = new BABYLON.Vector3(keg.position.x, keg.position.y + 0.35, keg.position.z);
       labelTop = "БОЧКА ПОРОХА";
     }
@@ -940,7 +940,7 @@ export function createMine({ scene, camera, player, toast, onFinish, onAchieveme
     fuse.rotation.z = 0.4; fuse.material = darkMetalMat;
     fuse.parent = base; fuse.isPickable = false;
 
-    const targetPos = localToWorld(base, charge.position.x, charge.position.y + 0.25, charge.position.z);
+    const targetPos = localToWorld(base, charge.position.x, charge.position.y, charge.position.z);
     const markerMat = new BABYLON.StandardMaterial("mineMarkerMatO" + i, scene);
     markerMat.diffuseColor = BABYLON.Color3.Black();
     markerMat.emissiveColor = new BABYLON.Color3(1, 0.22, 0.08);
@@ -952,7 +952,9 @@ export function createMine({ scene, camera, player, toast, onFinish, onAchieveme
     marker.rotation.set(0, 0, 0);
     marker.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
     marker.material = markerMat; marker.parent = root; marker.isPickable = false;
-    marker.position.copyFrom(localToWorld(base, charge.position.x, charge.position.y + 0.3, charge.position.z));
+    // Кольцо висит ПОВЕРХ заряда, а не на 30 см выше: прицел в кольцо
+    // раньше проходил над красной коробкой и застревал в камнях за ней.
+    marker.position.copyFrom(localToWorld(base, charge.position.x, charge.position.y + 0.02, charge.position.z));
 
     const label = makeSign("ЗАРЯД", 1.35, 0.55);
     label.parent = base;

@@ -415,6 +415,9 @@ export function createUnderground(ctx) {
   }
   const lantern = box("ugLantern", 0.24, 0.34, 0.24, 2.05, 1.28, 7.6, lampMat);
   lantern.rotation.z = 0.25;
+  // Крюк над фонарём: без него фонарь на краю вагонетки висел в воздухе.
+  cyl("ugLanternHook", 0.04, 0.04, 0.42, 2.05, 1.55, 7.6, rust);
+  box("ugLanternHookArm", 0.5, 0.04, 0.04, 1.82, 1.75, 7.6, rust);
 
   // Лаз: низкий чёрный проём в левой стене, обшитый деревом. Сквозняк виден.
   box("ugCrawlHole", 0.35, 1.65, 2.2, -8.95, 0.82, -3, black);
@@ -568,9 +571,11 @@ export function createUnderground(ctx) {
       hoop.parent = root; hoop.isPickable = false;
     }
   }
-  // Цепи с фонарями под потолком.
+  // Цепи с фонарями под потолком. Цепь толще и с колпаком: тонкая тёмная
+  // нить исчезала, и фонарь выглядел кубом, висящим в воздухе.
   for (const [x, z, y] of [[-5.5, 1.2, 4.6], [6.2, -2.0, 5.0], [-3.0, 7.0, 4.4]]) {
-    cyl("ugHangChain", 0.025, 0.025, 7 - y, x, (7 + y) / 2, z, rust);
+    cyl("ugHangChain", 0.055, 0.055, 7 - y, x, (7 + y) / 2, z, rust);
+    cyl("ugHangLampCap", 0.32, 0.32, 0.05, x, y + 0.17, z, rust);
     box("ugHangLamp", 0.22, 0.28, 0.22, x, y, z, lampMat);
     glowSprite(root, x, y, z, 1.8, warmGlow, 0.8);
   }
@@ -793,7 +798,12 @@ export function createUnderground(ctx) {
     if (h < 3) base.rotation.y = Math.random();
   }
   function crysLantern(x, y, z) {
-    box2("ugCrysLanternArm", 0.45, 0.07, 0.07, x, y + 0.3, z, rust);
+    // Кронштейн от стены до фонаря: раньше 45-см рычаг висел в воздухе,
+    // и фонарь читался как парящий куб.
+    const wallX = x > 0 ? 11.3 : -11.3;
+    box2("ugCrysLanternArm", Math.abs(wallX - x) + 0.12, 0.07, 0.07,
+      (wallX + x) / 2, y + 0.3, z, rust);
+    box2("ugCrysLanternDrop", 0.05, 0.26, 0.05, x, y + 0.17, z, rust);
     const body = box2("ugCrysLantern", 0.24, 0.3, 0.24, x, y, z, lampMat);
     glowSprite(crystalRoot, x, y, z, 2.0, warmGlow, 0.85);
     return body;
@@ -969,7 +979,7 @@ export function createUnderground(ctx) {
   raftHelmBar.material = rust; raftHelmBar.position.set(0, 1.14, -0.95);
   raftHelmBar.parent = raft; raftHelmBar.isPickable = false;
   const raftLampMesh = BABYLON.MeshBuilder.CreateSphere("ugRaftLampMesh",
-    { diameter: 0.24, segments: 6 }, scene);
+    { diameter: 0.17, segments: 6 }, scene);
   // Фонарь впереди плота: он должен освещать камни, а не спину гребца.
   raftLampMesh.material = lampMat; raftLampMesh.position.set(0.95, 1.0, -1.45);
   raftLampMesh.parent = raft; raftLampMesh.isPickable = false;
@@ -1000,7 +1010,7 @@ export function createUnderground(ctx) {
     { width: 0.09, height: 0.06, depth: 1.7 }, scene);
   raftOar.material = wood; raftOar.position.set(-0.2, 0.16, -0.2);
   raftOar.rotation.y = 0.5; raftOar.parent = raft; raftOar.isPickable = false;
-  const raftLampGlow = glowSprite(raft, 0.95, 1.0, -1.45, 2.2, warmGlow, 0.85);
+  const raftLampGlow = glowSprite(raft, 0.95, 1.0, -1.45, 1.45, warmGlow, 0.72);
 
   // ---------- Декор светящейся реки ----------
   // Берега из валунов, арки, сталактиты, светящийся мох и причалы. Без них
@@ -1497,7 +1507,7 @@ export function createUnderground(ctx) {
       : [crystalFill, waterLight, crystalLantern, doorLight, riverLight]);
     state.water = 0.15;
     state.waterRising = true;
-    state.graceT = 3;
+    state.graceT = 4;
     state.waterHurt = false;
     state.hurtT = 0;
     poolWater.setEnabled(true);
@@ -1817,7 +1827,7 @@ export function createUnderground(ctx) {
     startLamp.intensity = 1.0 + 0.18 * pulse;
     draftLight.intensity = 0.7 + 0.25 * pulse;
     poolLight.intensity = 0.62 + 0.2 * Math.sin(state.time * 1.6 + 1);
-    fill.intensity = 0.5 + 0.06 * Math.sin(state.time * 0.7);
+    fill.intensity = 0.78 + 0.06 * Math.sin(state.time * 0.7);
     galleryLamp.intensity = 0.48 + 0.1 * Math.sin(state.time * 5.1);
     pool.position.y = 0.14 + 0.015 * Math.sin(state.time * 1.8);
     poolTex.uOffset = (poolTex.uOffset + dt * 0.012) % 1;
@@ -1919,7 +1929,7 @@ export function createUnderground(ctx) {
       state.hurtT -= dt;
       if (state.hurtT <= 0) {
         state.hurtT = 0.5;
-        player.st.hp = Math.max(10, player.st.hp - (flooding ? 2 : 2.5));
+        player.st.hp = Math.max(10, player.st.hp - (flooding ? 1.5 : 2.0));
         player.st.flash = 0.45;
         if (hud) hud();
         if (!state.waterHurt) {

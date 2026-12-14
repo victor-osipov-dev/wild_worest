@@ -115,8 +115,14 @@ export function createLocations(ctx) {
   ship.position.set(shipSpot.x, shipY, shipSpot.z);
   ship.rotation.y = Math.atan2(HOUSE_POS.x - shipSpot.x, HOUSE_POS.z - shipSpot.z);
 
-  const wood = mat(scene, "wreckWood", new BABYLON.Color3(0.19, 0.12, 0.075));
-  const woodLight = mat(scene, "wreckWoodLight", new BABYLON.Color3(0.31, 0.21, 0.12));
+  const wood = mat(scene, "wreckWood", new BABYLON.Color3(0.28, 0.18, 0.11),
+    new BABYLON.Color3(0.05, 0.032, 0.02));
+  const woodLight = mat(scene, "wreckWoodLight", new BABYLON.Color3(0.42, 0.3, 0.18),
+    new BABYLON.Color3(0.07, 0.05, 0.03));
+  const wreckWoodTex = new BABYLON.Texture(asset("assets/textures/wood_planks_diff.jpg"), scene);
+  wreckWoodTex.uScale = 2.2; wreckWoodTex.vScale = 2.2;
+  wood.diffuseTexture = wreckWoodTex;
+  woodLight.diffuseTexture = wreckWoodTex;
   const cloth = mat(scene, "wreckSail", new BABYLON.Color3(0.72, 0.68, 0.56), null, 0.94);
   cloth.backFaceCulling = false;
   const rust = mat(scene, "wreckRust", new BABYLON.Color3(0.26, 0.19, 0.14));
@@ -126,10 +132,21 @@ export function createLocations(ctx) {
 
   // Песчаная «отмель» под корпусом — корабль читается как выброшенный на берег,
   // а не просто коробка в кустах.
-  const shore = BABYLON.MeshBuilder.CreateCylinder("wreckShore",
-    { diameter: 11, height: 0.08, tessellation: 20 }, scene);
-  shore.material = mat(scene, "wreckSand", new BABYLON.Color3(0.26, 0.23, 0.16));
-  shore.position.y = 0.04; shore.parent = ship; shore.isPickable = false;
+  // Корабль лежит прямо на лесной подстилке; большой ровный песчаный диск
+  // читался как жёлтая тарелка. Вместо него — пара досок и валуны у борта.
+  for (const [px, pz, ry, len] of [[-2.2, 1.4, 0.4, 2.2], [2.4, -1.0, -0.5, 2.8], [-2.4, -2.0, 0.2, 1.8]]) {
+    const plank = BABYLON.MeshBuilder.CreateBox("wreckPlank",
+      { width: 0.32, height: 0.07, depth: len }, scene);
+    plank.material = wood; plank.position.set(px, 0.06, pz);
+    plank.rotation.y = ry; plank.parent = ship; plank.isPickable = false;
+  }
+  for (const [px, pz, r] of [[-3.1, 2.4, 0.55], [3.2, 1.6, 0.42], [-1.2, -3.5, 0.5], [3.0, -3.0, 0.6]]) {
+    const stone = BABYLON.MeshBuilder.CreateIcoSphere("wreckStone",
+      { radius: r, subdivisions: 1, flat: true }, scene);
+    stone.material = rust; stone.position.set(px, r * 0.45, pz);
+    stone.scaling.set(1, 0.7, 0.9); stone.rotation.y = px + pz;
+    stone.parent = ship; stone.isPickable = false;
+  }
 
   const hull = BABYLON.MeshBuilder.CreateBox("wreckHull",
     { width: 3.2, height: 1.5, depth: 7.6 }, scene);
@@ -218,6 +235,24 @@ export function createLocations(ctx) {
     new V3(0.55, 3.3, -0.4), scene);
   lanternLight.diffuse = new BABYLON.Color3(1, 0.58, 0.15);
   lanternLight.intensity = 1.4; lanternLight.range = 12; lanternLight.parent = ship;
+  // Бортовые фонари: корпус сбоку был чёрной стеной, когда игрок выходил
+  // из-под земли у корабля. Тёплый свет и кронштейны объясняют силуэт.
+  for (const side of [-1, 1]) {
+    const hullLamp = BABYLON.MeshBuilder.CreateSphere("wreckHullLamp",
+      { diameter: 0.3, segments: 8 }, scene);
+    hullLamp.material = lantern.material;
+    hullLamp.position.set(side * 1.72, 2.35, 0.9);
+    hullLamp.parent = ship; hullLamp.isPickable = false;
+    const bracket = BABYLON.MeshBuilder.CreateBox("wreckLampBracket",
+      { width: 0.34, height: 0.06, depth: 0.06 }, scene);
+    bracket.material = rust;
+    bracket.position.set(side * 1.55, 2.5, 0.9);
+    bracket.parent = ship; bracket.isPickable = false;
+    const hullLight = new BABYLON.PointLight("wreckHullLight" + side,
+      new V3(side * 1.85, 2.4, 0.9), scene);
+    hullLight.diffuse = new BABYLON.Color3(1, 0.58, 0.16);
+    hullLight.intensity = 0.9; hullLight.range = 7; hullLight.parent = ship;
+  }
   // Флаг на мачте — красная тряпка, видна сквозь деревья.
   const flag = BABYLON.MeshBuilder.CreatePlane("wreckFlag",
     { width: 1.5, height: 0.8, sideOrientation: BABYLON.Mesh.DOUBLESIDE }, scene);
@@ -617,12 +652,29 @@ export function createLocations(ctx) {
 
   // Световые столбы над тайниками.
   const revealBeams = [];
+  // Мягкий градиент для световых столбов: снизу ярко, кверху растворяется.
+  const relicBeamGrad = (() => {
+    const dt = new BABYLON.DynamicTexture("relicBeamGrad",
+      { width: 4, height: 128 }, scene, false);
+    const g = dt.getContext();
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, "rgba(255,255,255,0.95)");
+    gr.addColorStop(0.55, "rgba(255,255,255,0.4)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+    dt.hasAlpha = true; dt.update();
+    dt.wrapU = dt.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+    return dt;
+  })();
   function spawnBeam(x, z, r, g, b, life = 14) {
     const beam = BABYLON.MeshBuilder.CreateCylinder("relicBeam",
       { diameterTop: 0.45, diameterBottom: 2.2, height: 28, tessellation: 10 }, scene);
     beam.material = mat(scene, "relicBeamMat", new BABYLON.Color3(r * 0.4, g * 0.4, b * 0.4),
-      new BABYLON.Color3(r, g, b), 0.24);
+      new BABYLON.Color3(r, g, b), 0.5);
     beam.material.backFaceCulling = false;
+    beam.material.opacityTexture = relicBeamGrad;
+    beam.material.disableDepthWrite = true;
+    beam.material.fogEnabled = false;
     beam.position.set(x, getHeight(x, z) + 14, z);
     beam.isPickable = false;
     revealBeams.push({ m: beam, age: 0, life });

@@ -1053,8 +1053,10 @@ const underground = createUnderground({
     // Выходим сбоку от корпуса, а не внутрь него: у корабля 7.6 м длины и
     // 3.2 м ширины, и прежний спавн оказывался в трюме.
     const sy = Math.atan2(HOUSE_POS.x - spot.x, HOUSE_POS.z - spot.z);
-    const x = spot.x + Math.cos(sy) * 5.4;
-    const z = spot.z - Math.sin(sy) * 5.4;
+    // Выходим сбоку от корпуса, но на 8.5 м: вплотную тёмный борт занимал
+    // пол-экрана и закрывал лес.
+    const x = spot.x + Math.cos(sy) * 8.5;
+    const z = spot.z - Math.sin(sy) * 8.5;
     const y = getHeight(x, z) + 0.6;
     player.mesh.position.set(x, y, z);
     player.st.spawn.copyFrom(player.mesh.position);
