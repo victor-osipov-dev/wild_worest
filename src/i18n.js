@@ -31,6 +31,8 @@ const EN = {
   "Тряска камеры": "Camera shake",
   "Громкость": "Volume",
   "Меньше вспышек": "Reduce flashes",
+  "Низкое здоровье — берегись": "Low health — stay careful",
+  "Река выносит к свету": "The river carries you into the light",
   "натянуть лук (удерживать)": "hold to draw the bow",
   "Продолжить": "Resume",
   "Заново (дом)": "Restart (home)",

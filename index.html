@@ -115,7 +115,8 @@
       65% { transform: translate(-50%,5px); opacity: 1; }
       100% { transform: translate(-50%,0); opacity: 1; }
     }
-    #fade { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; z-index: 20; transition: opacity .1s linear; }
+    #fade { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; z-index: 20; transition: opacity .1s linear; display: flex; align-items: center; justify-content: center; }
+    #fadeLabel { font: bold 20px sans-serif; letter-spacing: 4px; color: #2d4a32; opacity: 0; transition: opacity .15s ease; text-align: center; padding: 0 20px; }
     #dmgFlash { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; opacity: 0;
       background: radial-gradient(ellipse at center, rgba(190,0,0,.18) 0%, rgba(200,0,0,.55) 62%, rgba(150,0,0,.92) 100%); }
     #burnFlash { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 16; opacity: 0;
@@ -327,7 +328,7 @@
       </div>
     </div>
   </div>
-  <div id="fade"></div>
+  <div id="fade"><span id="fadeLabel"></span></div>
   <div id="acidVignette"></div>
   <div id="lowHp"></div>
   <div id="dmgFlash"></div>

@@ -583,6 +583,35 @@ export function createUnderground(ctx) {
   box("ugEdgePost", 0.12, 1.7, 0.12, -3.5, 0.85, -23.2, wood);
   box("ugEdgeLamp", 0.24, 0.3, 0.24, -3.5, 1.82, -23.2, lampMat);
   glowSprite(root, -3.5, 1.82, -23.2, 2.4, warmGlow, 0.85);
+  // Спуск с балкона: рама, ворот, трос и указатель вниз. Без этого
+  // «E — спуститься» происходило в пустоте у перил.
+  for (const sx of [-1.25, 1.25])
+    box("ugDescentPost", 0.16, 2.7, 0.16, sx, 1.35, -23.2, wood, true);
+  box("ugDescentBeam", 2.8, 0.16, 0.16, 0, 2.65, -23.2, wood);
+  const descentDrum = cyl("ugDescentDrum", 0.36, 0.36, 1.2, 0, 2.42, -23.2, rust);
+  descentDrum.rotation.z = Math.PI / 2;
+  cyl("ugDescentRope", 0.04, 0.04, 12, 0, -3.8, -23.2, rust);
+  box("ugDescentBasket", 0.72, 0.5, 0.72, 0, -9.7, -23.2, wood);
+  const descentSignTex = new BABYLON.DynamicTexture("ugDescentSignTex",
+    { width: 128, height: 256 }, scene, false);
+  const dsg = descentSignTex.getContext();
+  dsg.fillStyle = "#1a1208"; dsg.fillRect(0, 0, 128, 256);
+  dsg.strokeStyle = "#f0d59a"; dsg.lineWidth = 10;
+  dsg.beginPath(); dsg.moveTo(64, 36); dsg.lineTo(64, 186); dsg.stroke();
+  dsg.beginPath(); dsg.moveTo(64, 214); dsg.lineTo(32, 168); dsg.lineTo(96, 168);
+  dsg.closePath(); dsg.fillStyle = "#f0d59a"; dsg.fill();
+  descentSignTex.update();
+  const descentSignMat = new BABYLON.StandardMaterial("ugDescentSignMat", scene);
+  descentSignMat.diffuseColor = BABYLON.Color3.Black();
+  descentSignMat.emissiveColor = new BABYLON.Color3(0.9, 0.78, 0.5);
+  descentSignMat.emissiveTexture = descentSignTex;
+  descentSignMat.disableLighting = true;
+  descentSignMat.backFaceCulling = false;
+  const descentSign = BABYLON.MeshBuilder.CreatePlane("ugDescentSign",
+    { width: 0.6, height: 1.2 }, scene);
+  descentSign.material = descentSignMat;
+  descentSign.position.set(0, 1.75, -22.95);
+  descentSign.parent = root; descentSign.isPickable = false;
   // Крупное свечение из глубины: глаз сразу понимает, что внизу что-то есть.
   glowSprite(root, 0, -2.5, -31, 20, tealGlow, 0.45);
   glowSprite(root, 0, -5.5, -34, 26, tealGlow, 0.32);
@@ -1614,7 +1643,13 @@ export function createUnderground(ctx) {
       unlock("Слепой поворот");
     }
     const el = document.getElementById("fade");
-    if (el) el.style.opacity = "1";
+    const label = document.getElementById("fadeLabel");
+    if (el) {
+      // Выход из темноты — не чёрный провал, а вспышка света с подписью.
+      el.style.background = "#e6f2e3";
+      el.style.opacity = "1";
+    }
+    if (label) { label.textContent = t("Река выносит к свету"); label.style.opacity = "1"; }
     setTimeout(() => {
       state.active = false;
       state.phase = "surface";
@@ -1629,8 +1664,12 @@ export function createUnderground(ctx) {
       }
       restoreSurface();
       if (onEmerge) onEmerge({ mode, hits });
-      if (el) el.style.opacity = "0";
-    }, 750);
+      if (label) label.style.opacity = "0";
+      if (el) {
+        el.style.opacity = "0";
+        setTimeout(() => { el.style.background = "#000"; }, 550);
+      }
+    }, 620);
   }
 
   function updateRide(dt) {

@@ -219,11 +219,17 @@ function hud() {
 // Постоянная строка-предупреждение под HUD: не спамит тостами, но всегда
 // напоминает, что мясо у костра — единственное лечение.
 let warnShown = null;
+let lowHpPlace = "surface";
 function updateWarnLine() {
   const el = $("warnLine");
   if (!el) return;
   const hp = player.st.hp;
-  const msg = hp <= 35 ? t("Низкое здоровье — мясо у костра восстановит силы") : "";
+  const key = hp <= 35
+    ? (lowHpPlace === "surface"
+      ? "Низкое здоровье — мясо у костра восстановит силы"
+      : "Низкое здоровье — берегись")
+    : "";
+  const msg = key ? t(key) : "";
   if (msg === warnShown) return;
   warnShown = msg;
   el.textContent = msg;
@@ -1381,6 +1387,8 @@ engine.runRenderLoop(() => {
     inMine = mine.active;
     if (inMine) $("hint").textContent = mine.hint;
   }
+  // Под землёй и в шахте костра нет — подсказка про мясо там была бы ложью.
+  lowHpPlace = under ? "under" : (inMine ? "mine" : "surface");
   updateMeats(scene, dt, player, hud);
   updateResins(scene, dt, player, toast);
   updateAnimals(scene, dt, player, hud);
