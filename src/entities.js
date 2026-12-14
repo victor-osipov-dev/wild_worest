@@ -191,7 +191,7 @@ export function updatePlayer(scene, player, camera, input, dt, frozen) {
   // красной вспышкой. Затухает за ~0.25 с и не мешает целиться.
   if (st.shake > 0) {
     st.shake = Math.max(0, st.shake - dt * 2.2);
-    const k = st.shake;
+    const k = st.shake * (st.shakeScale ?? 1);
     camera.position.x += Math.sin(performance.now() * 0.085) * k * 0.09;
     camera.position.y += Math.cos(performance.now() * 0.11) * k * 0.07;
   }
@@ -420,6 +420,37 @@ export function sparksAt(scene, pos, count = 14) {
   setTimeout(() => { ps.stop(); setTimeout(() => ps.dispose(), 700); }, 140);
 }
 
+// Короткое облачко в точке попадания стрелы: пыль для дерева/земли и
+// тёмные брызги для зверя. Даёт глазу «контакт», которого не хватало
+// одному маркеру в прицеле.
+export function hitPuffAt(scene, pos, kind = "flesh") {
+  const flesh = kind === "flesh";
+  const ps = new BABYLON.ParticleSystem("hitPuff", flesh ? 10 : 8, scene);
+  ps.particleTexture = getFireTexture(scene);
+  ps.emitter = pos.clone();
+  ps.minEmitBox = new BABYLON.Vector3(-0.03, -0.03, -0.03);
+  ps.maxEmitBox = new BABYLON.Vector3(0.03, 0.03, 0.03);
+  if (flesh) {
+    ps.color1 = new BABYLON.Color4(0.55, 0.12, 0.08, 0.95);
+    ps.color2 = new BABYLON.Color4(0.3, 0.06, 0.04, 0.9);
+    ps.colorDead = new BABYLON.Color4(0.16, 0.03, 0.02, 0);
+  } else {
+    ps.color1 = new BABYLON.Color4(0.62, 0.56, 0.42, 0.85);
+    ps.color2 = new BABYLON.Color4(0.4, 0.36, 0.26, 0.8);
+    ps.colorDead = new BABYLON.Color4(0.2, 0.18, 0.13, 0);
+  }
+  ps.minLifeTime = 0.12; ps.maxLifeTime = 0.34;
+  ps.minSize = 0.035; ps.maxSize = 0.1;
+  ps.direction1 = new BABYLON.Vector3(-1.2, 0.2, -1.2);
+  ps.direction2 = new BABYLON.Vector3(1.2, 1.6, 1.2);
+  ps.minEmitPower = 0.4; ps.maxEmitPower = 1.4;
+  ps.gravity = new BABYLON.Vector3(0, -3.5, 0);
+  ps.blendMode = BABYLON.ParticleSystem.BLENDMODE_STANDARD;
+  ps.manualEmitCount = ps.getCapacity();
+  ps.start();
+  setTimeout(() => { ps.stop(); setTimeout(() => ps.dispose(), 500); }, 90);
+}
+
 // ---------- Стрелы: урон 1, подбор после остановки, прилипание к мобам ----------
 export const arrows = [];
 // Объекты шахты, которые исчезают/разлетаются после попадания. Стрела,
@@ -579,6 +610,7 @@ export function updateArrows(scene, dt, animals, glass, player, onCameraHit, onH
       a.mesh.position.y = getHeight(impact.x, impact.z) + 0.04;
       a.stopped = true;
       sfx("arrowGround");
+      hitPuffAt(scene, a.mesh.position, "dust");
     } else if (hit?.pickedMesh && hit.distance <= stepLen + 0.001) {
       const m = hit.pickedMesh;
       const kind = m.metadata?.kind;

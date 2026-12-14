@@ -6,12 +6,19 @@ let ctx = null;
 let master = null;
 let noiseBuf = null;
 let muted = false;
+let volume = 0.8;
 let wind = null;
 const listeners = new Set();
 
-try { muted = localStorage.getItem("ww_muted") === "1"; } catch { /* приватный режим */ }
+try {
+  muted = localStorage.getItem("ww_muted") === "1";
+  const v = parseFloat(localStorage.getItem("ww_volume"));
+  if (Number.isFinite(v)) volume = Math.max(0, Math.min(1, v));
+} catch { /* приватный режим */ }
 
 const MASTER_VOLUME = 0.55;
+// Квадрат ползунка: изменения слышны по всей длине, а не только у нуля.
+const masterGain = () => muted ? 0 : MASTER_VOLUME * volume * volume;
 
 function ensure() {
   if (ctx) return ctx;
@@ -20,7 +27,7 @@ function ensure() {
   if (!AC) return null;
   try { ctx = new AC(); } catch { return null; }
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : MASTER_VOLUME;
+  master.gain.value = masterGain();
   master.connect(ctx.destination);
   const len = Math.floor(ctx.sampleRate * 1.2);
   noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -92,6 +99,12 @@ const SOUNDS = {
   bowRelease: (t) => {
     noise(t, 0.2, { type: "bandpass", freq: 1000, slide: -520, vol: 0.15, q: 0.8 });
     tone(320, t, 0.1, { type: "triangle", slide: -180, vol: 0.05 });
+  },
+  // Натяжение дошло до максимума: короткий «щелчок» тетивы, чтобы игрок
+  // отпускал лук по звуку, не глядя на полоску.
+  bowFull: (t) => {
+    tone(620, t, 0.05, { type: "triangle", vol: 0.05 });
+    tone(930, t + 0.04, 0.07, { type: "triangle", vol: 0.035 });
   },
   arrowHitFlesh: (t) => {
     tone(150, t, 0.11, { type: "sine", slide: -70, vol: 0.2 });
@@ -249,7 +262,7 @@ export function startAmbient() {
 
 export function setMuted(next) {
   muted = !!next;
-  if (master) master.gain.value = muted ? 0 : MASTER_VOLUME;
+  if (master) master.gain.value = masterGain();
   try { localStorage.setItem("ww_muted", muted ? "1" : "0"); } catch { /* ignore */ }
   for (const cb of listeners) cb(muted);
 }
@@ -260,6 +273,16 @@ export function toggleMuted() {
 }
 
 export function isMuted() { return muted; }
+
+// Громкость 0..1: ползунок в настройках. Хранится отдельно от mute,
+// поэтому выключение звука не сбрасывает выставленный уровень.
+export function setVolume(next) {
+  volume = Math.max(0, Math.min(1, Number(next) || 0));
+  if (master) master.gain.value = masterGain();
+  try { localStorage.setItem("ww_volume", String(volume)); } catch { /* ignore */ }
+}
+
+export function getVolume() { return volume; }
 
 export function onMuteChange(cb) {
   listeners.add(cb);

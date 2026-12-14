@@ -8,7 +8,7 @@ import { buildHouse, updateDoor, buildPit, breakGlass,
 import { createPlayer, updatePlayer, damagePlayer, createBow, updateBow, shootArrow,
   updateArrows, arrows, spawnMeat, updateMeats, spawnAnimal, updateAnimals, animals,
   pickKind, createCamManager, registerCamera, removeCamera, meats, damageAnimal,
-  updateResins, resins, getFireTexture, burstAt, sparksAt } from "./entities.js";
+  updateResins, resins, getFireTexture, burstAt, sparksAt, hitPuffAt } from "./entities.js";
 import { getHeight, HOUSE_POS } from "./noise.js";
 import { createTestScenes } from "./testScenes.js";
 import { createStory } from "./story.js";
@@ -16,7 +16,8 @@ import { createLocations } from "./locations.js";
 import { createMine } from "./mine.js";
 import { createUnderground } from "./underground.js";
 import { t, getLang, setLang, initI18n, onLangChange } from "./i18n.js";
-import { unlockAudio, startAmbient, sfx, isMuted, toggleMuted, onMuteChange } from "./audio.js";
+import { unlockAudio, startAmbient, sfx, isMuted, toggleMuted, onMuteChange,
+  setVolume, getVolume } from "./audio.js";
 
 // Язык определяется на старте (SDK Яндекс Игр / браузер), пока видна заставка.
 initI18n();
@@ -169,6 +170,15 @@ let postMine = false;
 let locFound = 0, locTotal = 8;
 let runStart = 0, endingOpen = false, endingShown = false;
 let meatTaught = false, storyDistShown = -1;
+// Комфорт: чувствительность мыши, сила тряски и «меньше вспышек».
+// Настройки переживают перезапуск, но не влияют на баланс.
+const comfort = { sens: 1, shake: 1, reduceFlash: false };
+try { Object.assign(comfort, JSON.parse(localStorage.getItem("ww_comfort") || "{}")); } catch { /* ignore */ }
+const saveComfort = () => {
+  try { localStorage.setItem("ww_comfort", JSON.stringify(comfort)); } catch { /* ignore */ }
+};
+player.st.shakeScale = comfort.shake;
+let hitStopT = 0, lowHpBeatT = 0, bowWasFull = false;
 // Возврат к обычному небу после подземелья/рестарта. Импостерам дальнего
 // леса цвет тумана закэширован в шейдере, поэтому его нужно переписать.
 function resetSurfaceSky() {
@@ -401,6 +411,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "Escape") {
     if (mgr.monitorActive) exitMonitor();
+    else if (paused) togglePause(false);
     else togglePause(true);
   }
 });
@@ -417,8 +428,8 @@ document.addEventListener("mousemove", (e) => {
   // В режиме монитора мышь глотается (как в camera_manager._input) —
   // головой не вертим, камерой наблюдения — только стрелками/WASD.
   if (mgr.monitorActive) return;
-  player.st.yaw += e.movementX * 0.002;
-  player.st.pitch = clamp(player.st.pitch + e.movementY * 0.002, -Math.PI / 2, Math.PI / 2);
+  player.st.yaw += e.movementX * 0.002 * comfort.sens;
+  player.st.pitch = clamp(player.st.pitch + e.movementY * 0.002 * comfort.sens, -Math.PI / 2, Math.PI / 2);
 });
 canvas.addEventListener("pointerdown", (e) => {
   if (!started || paused || e.button !== 0) return;
@@ -868,24 +879,58 @@ function setScreenStandby() {
 }
 
 // ---------- пауза / старт ----------
-function setAchievementsView(on) {
-  $("pauseMain").style.display = on ? "none" : "flex";
-  $("pauseAchievements").style.display = on ? "flex" : "none";
-  if (on) renderAchievements();
+function setPauseView(view) {
+  $("pauseMain").style.display = view === "main" ? "flex" : "none";
+  $("pauseAchievements").style.display = view === "ach" ? "flex" : "none";
+  $("pauseSettings").style.display = view === "settings" ? "flex" : "none";
+  if (view === "ach") renderAchievements();
+  if (view === "settings") syncSettingsUI();
+}
+function syncSettingsUI() {
+  const sens = Math.round(comfort.sens * 100);
+  const shake = Math.round(comfort.shake * 100);
+  const vol = Math.round(getVolume() * 100);
+  $("setSens").value = sens; $("setSensVal").textContent = sens + "%";
+  $("setShake").value = shake; $("setShakeVal").textContent = shake + "%";
+  $("setVol").value = vol; $("setVolVal").textContent = vol + "%";
+  $("setFlash").checked = !!comfort.reduceFlash;
 }
 function togglePause(on) {
   paused = on;
   $("pause").style.display = on ? "flex" : "none";
   if (on) {
-    setAchievementsView(false);
+    setPauseView("main");
     document.exitPointerLock?.();
   }
   else lockPointer();
   updateLockHint();
 }
-$("btnAchievements").onclick = () => setAchievementsView(true);
-$("btnAchBack").onclick = () => setAchievementsView(false);
+$("btnAchievements").onclick = () => setPauseView("ach");
+$("btnAchBack").onclick = () => setPauseView("main");
+$("btnSettings").onclick = () => setPauseView("settings");
+$("btnSettingsBack").onclick = () => setPauseView("main");
 $("btnContinue").onclick = () => togglePause(false);
+// Настройки комфорта: меняются на месте, без перезапуска и без влияния на баланс.
+$("setSens").oninput = (e) => {
+  comfort.sens = Math.max(0.4, Math.min(2, Number(e.target.value) / 100));
+  $("setSensVal").textContent = Math.round(comfort.sens * 100) + "%";
+  saveComfort();
+};
+$("setShake").oninput = (e) => {
+  comfort.shake = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+  player.st.shakeScale = comfort.shake;
+  $("setShakeVal").textContent = Math.round(comfort.shake * 100) + "%";
+  saveComfort();
+};
+$("setVol").oninput = (e) => {
+  const v = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+  setVolume(v);
+  $("setVolVal").textContent = Math.round(v * 100) + "%";
+};
+$("setFlash").onchange = (e) => {
+  comfort.reduceFlash = !!e.target.checked;
+  saveComfort();
+};
 $("btnNewGame").onclick = () => location.reload();
 // Кнопки звука: на стартовом экране и в паузе. При первом клике создаём
 // AudioContext (жест пользователя), затем переключаем mute и обновляем текст.
@@ -1096,8 +1141,12 @@ engine.runRenderLoop(() => {
   // raw — реальное время кадра, dt — кламп для физики. Таймеры (жарка мяса)
   // идут по raw: на низком fps физика может тормозить, а секунды — нет.
   const raw = (now - last) / 1000;
-  const dt = Math.min(0.05, raw);
+  // Короткий hit-stop на убийстве: мир на мгновение замедляется, удар
+  // «читается» телом. Гасим по реальному времени, чтобы пауза не залипала.
+  const dt = Math.min(0.05, raw) * (hitStopT > 0 ? 0.18 : 1);
+  if (hitStopT > 0) hitStopT = Math.max(0, hitStopT - raw);
   last = now;
+  const flashScale = comfort.reduceFlash ? 0.22 : 1;
   updateInfected(terrain, now / 1000, player.mesh.position);
   if (!started || paused || endingOpen) { scene.render(); return; }
 
@@ -1228,7 +1277,7 @@ engine.runRenderLoop(() => {
   else if (player.st.burnT <= 0 && burnParticles.isStarted()) burnParticles.stop();
   const burning = player.st.burnT > 0;
   $("burnFlash").style.opacity = burning
-    ? (0.42 + 0.18 * Math.sin(now * 0.018)).toFixed(3) : "0";
+    ? ((0.42 + 0.18 * Math.sin(now * 0.018)) * flashScale).toFixed(3) : "0";
   $("burnLabel").style.display = burning ? "block" : "none";
   // Визуальная подсказка прямо на стволе: светящийся кружок в точке крепления.
   const treeHit = !mgr.monitorActive && treeNear(camera.position, 6)
@@ -1282,10 +1331,29 @@ engine.runRenderLoop(() => {
   $("crosshair").style.display = under ? "none" : "block";
   $("camChip").style.display = under ? "none" : "inline-flex";
   updateBow(bow, dt);
+  // Полоска силы натяжения: видна только пока держат ЛКМ. На полной
+  // натяжке подсвечивается — это сигнал «отпускай, выстрел максимальный».
+  const drawMeter = $("drawMeter");
+  if (bow.drawing && !under) {
+    const p = Math.min(1, bow.timer / 1.2);
+    drawMeter.style.display = "block";
+    $("drawMeterFill").style.width = (p * 100).toFixed(1) + "%";
+    drawMeter.classList.toggle("full", p >= 0.96);
+    if (p >= 0.96 && !bowWasFull) sfx("bowFull");
+    bowWasFull = p >= 0.96;
+  } else {
+    if (drawMeter.style.display !== "none") drawMeter.style.display = "none";
+    drawMeter.classList.remove("full");
+    bowWasFull = false;
+  }
   updateArrows(scene, dt, animals, glass, player, explodeCamera,
     (burning, pos) => { if (burning) igniteHouse(pos); },
     () => showAchievement("Попал в себя!"),
-    (an) => showHitMark(!!an.st.dead));
+    (an, pos) => {
+      showHitMark(!!an.st.dead);
+      if (pos) hitPuffAt(scene, pos, "flesh");
+      if (an.st.dead) { hitStopT = 0.06; sfx("hitMark"); }
+    });
   if (mine) {
     inMine = mine.active;
     if (inMine) mine.update(dt);
@@ -1307,8 +1375,14 @@ engine.runRenderLoop(() => {
     $("acidText").textContent = t("КИСЛОТА · до безопасной зоны {n} м",
       { n: Math.max(1, Math.ceil(zoneInfo.gap)) });
   }
-  $("lowHp").style.opacity = (!under && player.st.hp <= 30)
-    ? (0.45 + 0.22 * Math.sin(now * 0.004)).toFixed(3) : "0";
+  const lowHpNow = !under && player.st.hp <= 30 && player.st.hp > 0;
+  $("lowHp").style.opacity = lowHpNow
+    ? ((0.45 + 0.22 * Math.sin(now * 0.004)) * flashScale).toFixed(3) : "0";
+  // Сердцебиение на низком HP: тихий, но настойчивый сигнал, что пора к костру.
+  if (lowHpNow) {
+    lowHpBeatT -= raw;
+    if (lowHpBeatT <= 0) { lowHpBeatT = 0.95; sfx("lowHealth"); }
+  } else lowHpBeatT = 0;
   updateWarnLine();
   $("locCount").textContent = `${locFound} / ${locTotal}`;
   // Первый подбор мяса — единственный момент, когда стоит объяснить цикл
@@ -1503,7 +1577,7 @@ engine.runRenderLoop(() => {
   // Удары зверей: накопленная красная вспышка постепенно гаснет.
   // Гасим по реальному времени (raw), иначе на низком fps красный экран висит.
   if (player.st.flash > 0) player.st.flash = Math.max(0, player.st.flash - 0.16 * raw);
-  $("dmgFlash").style.opacity = player.st.flash.toFixed(3);
+  $("dmgFlash").style.opacity = (player.st.flash * flashScale).toFixed(3);
 
   scene.render();
 });
@@ -1543,7 +1617,7 @@ runLoading();
 if (new URLSearchParams(location.search).has("test")) {
   window.__game = { scene, camera, player, hud, campfire, campfireInteract,
     damagePlayer, damageAnimal, getHeight, terrain, animals, meats, arrows, mgr,
-    testScenes, mine, locations, underground, story, input, shootArrow, updateArrows,
+    testScenes, mine, locations, underground, story, input, shootArrow, updateArrows, bow,
     showAchievement, showEnding, resetSurfaceSky,
     audio: { unlockAudio, startAmbient, sfx, isMuted, toggleMuted }, BABYLON };
 }

@@ -26,6 +26,12 @@ const EN = {
   "Стрелки / WASD — вращение камеры<br>C — следующая | X — предыдущая | M — метка<br>E или Esc — выйти":
     "Arrows / WASD — rotate camera<br>C — next | X — previous | M — marker<br>E or Esc — exit",
   "ПАУЗА": "PAUSED",
+  "Настройки": "Settings",
+  "Чувствительность мыши": "Mouse sensitivity",
+  "Тряска камеры": "Camera shake",
+  "Громкость": "Volume",
+  "Меньше вспышек": "Reduce flashes",
+  "натянуть лук (удерживать)": "hold to draw the bow",
   "Продолжить": "Resume",
   "Заново (дом)": "Restart (home)",
   "Достижения": "Achievements",

@@ -153,6 +153,16 @@
       0% { opacity: .95; transform: translate(-50%,-50%) rotate(45deg) scale(.55); }
       100% { opacity: 0; transform: translate(-50%,-50%) rotate(45deg) scale(1.25); }
     }
+    /* Сила натяжения лука: полоска под прицелом заполняется, пока держите ЛКМ.
+       Без неё игрок не понимает, что выстрел бывает слабым и сильным. */
+    #drawMeter { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%);
+      width: 96px; height: 5px; border-radius: 4px; overflow: hidden; display: none;
+      background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.28);
+      box-shadow: 0 0 8px rgba(0,0,0,.6); }
+    #drawMeterFill { height: 100%; width: 0%; border-radius: 3px;
+      background: linear-gradient(90deg, #e8f3e8, #ffd54a 72%, #ffb02e); }
+    #drawMeter.full { border-color: rgba(255,213,74,.95);
+      box-shadow: 0 0 16px rgba(255,213,74,.8); }
     /* Низкое здоровье: красная рамка по краям, без перекрытия центра. */
     #lowHp { position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0;
       transition: opacity .3s ease;
@@ -183,7 +193,7 @@
     #btnEndingRoam { background: rgba(255,255,255,.1); color: #dff0df;
       border: 1px solid rgba(180,230,180,.45); }
     #btnEndingAgain { background: #cfe9a8; color: #16240f; border: 1px solid #dff5c0; }
-    #pause { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.6); display: none; z-index: 30; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+    #pause { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.6); display: none; z-index: 300; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
     #pause button { pointer-events: auto; font-size: 20px; padding: 10px 28px; cursor: pointer; }
     #pauseMain, #pauseAchievements { display: flex; flex-direction: column; align-items: center; gap: 12px; }
     #pauseAchievements { display: none; width: min(560px, calc(100vw - 32px)); }
@@ -243,6 +253,18 @@
       color: #d8e6da; background: rgba(255,255,255,.06);
       border: 1px solid rgba(255,255,255,.3); border-radius: 18px; }
     #pause #langBtn:hover { background: rgba(255,255,255,.14); color: #fff; }
+    /* Настройки в паузе: доступность и комфорт (чувствительность, тряска, звук). */
+    #pauseSettings { display: none; flex-direction: column; align-items: center; gap: 13px;
+      width: min(460px, calc(100vw - 40px)); padding: 22px 26px;
+      background: rgba(10,16,12,.86); border: 1px solid rgba(160,220,160,.24);
+      border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.65); }
+    .set-row { display: flex; align-items: center; gap: 12px; width: 100%;
+      color: #e6efe6; font: 15px sans-serif; }
+    .set-row > span { flex: 0 0 196px; text-align: left; }
+    .set-row input[type=range] { flex: 1 1 auto; min-width: 80px; accent-color: #b6e6a8; }
+    .set-row b { width: 48px; text-align: right; font: 13px monospace; color: #ffd54a; }
+    .set-row input[type=checkbox] { width: 20px; height: 20px; accent-color: #b6e6a8; }
+    #pauseSettings button { font-size: 18px; padding: 8px 26px; }
   </style>
 </head>
 <body>
@@ -257,6 +279,7 @@
   <canvas id="renderCanvas"></canvas>
   <div id="hud">
     <div id="crosshair"></div>
+    <div id="drawMeter"><div id="drawMeterFill"></div></div>
     <div id="statusCol" class="panel">
       <div id="hpRow">
         <span id="hpHeart">♥</span>
@@ -319,6 +342,7 @@
       <button id="btnRestart" data-i18n="Вернуться к дому">Вернуться к дому</button>
       <button id="btnNewGame" data-i18n="Начать заново">Начать заново</button>
       <button id="btnAchievements" type="button" data-i18n="Достижения">Достижения</button>
+      <button id="btnSettings" type="button" data-i18n="Настройки">Настройки</button>
       <button id="btnSoundPause" type="button">🔊 <span data-i18n="Звук: вкл">Звук: вкл</span></button>
       <button id="langBtn" type="button" title="Сменить язык">🌐 <span data-lang-label>English</span></button>
     </div>
@@ -327,12 +351,35 @@
       <div id="achList"></div>
       <button id="btnAchBack" type="button" data-i18n="Назад">Назад</button>
     </div>
+    <div id="pauseSettings">
+      <div class="pause-title" data-i18n="Настройки">Настройки</div>
+      <div class="set-row">
+        <span data-i18n="Чувствительность мыши">Чувствительность мыши</span>
+        <input id="setSens" type="range" min="40" max="200" step="5" value="100">
+        <b id="setSensVal">100%</b>
+      </div>
+      <div class="set-row">
+        <span data-i18n="Тряска камеры">Тряска камеры</span>
+        <input id="setShake" type="range" min="0" max="100" step="10" value="100">
+        <b id="setShakeVal">100%</b>
+      </div>
+      <div class="set-row">
+        <span data-i18n="Громкость">Громкость</span>
+        <input id="setVol" type="range" min="0" max="100" step="5" value="80">
+        <b id="setVolVal">80%</b>
+      </div>
+      <label class="set-row">
+        <span data-i18n="Меньше вспышек">Меньше вспышек</span>
+        <input id="setFlash" type="checkbox">
+      </label>
+      <button id="btnSettingsBack" type="button" data-i18n="Назад">Назад</button>
+    </div>
   </div>
   <div id="start">
     <div class="start-title">Adventures with a Bow</div>
     <div class="start-sub" data-i18n="ПОСЛЕДНИЙ ДЕНЬ В ЛЕСУ">ПОСЛЕДНИЙ ДЕНЬ В ЛЕСУ</div>
     <div class="start-goal" data-i18n="Кислотная стена сжимается к дому. Найдите, что убивает лес, — и уходите под землю.">Кислотная стена сжимается к дому. Найдите, что убивает лес, — и уходите под землю.</div>
-    <div class="start-controls"><b>WASD</b> — <span data-i18n="движение">движение</span> &nbsp;·&nbsp; <b>Space</b> — <span data-i18n="прыжок">прыжок</span> &nbsp;·&nbsp; <b data-i18n="ЛКМ">ЛКМ</b> — <span data-i18n="натянуть лук">натянуть лук</span> &nbsp;·&nbsp; <b>E</b> — <span data-i18n="взаимодействие">взаимодействие</span></div>
+    <div class="start-controls"><b>WASD</b> — <span data-i18n="движение">движение</span> &nbsp;·&nbsp; <b>Space</b> — <span data-i18n="прыжок">прыжок</span> &nbsp;·&nbsp; <b data-i18n="ЛКМ">ЛКМ</b> — <span data-i18n="натянуть лук (удерживать)">натянуть лук (удерживать)</span> &nbsp;·&nbsp; <b>E</b> — <span data-i18n="взаимодействие">взаимодействие</span></div>
     <button id="btnStart" data-i18n="Играть">Играть</button>
     <button id="btnSound" type="button">🔊 <span data-i18n="Звук: вкл">Звук: вкл</span></button>
   </div>
